@@ -19,15 +19,15 @@
 ## Spotlight round (Round 2)
 
 - [x] Read the Principles section in full. (First item; read in Round 1, applied again here.)
-- [ ] 1. `how` over the affected subsystem. (Done: lead read Search.swift, VelaState search/selection/submit, LauncherView, AppController dispatch/effects, LauncherPanelView rows, and tested mdfind response time.)
-- [ ] 2. `architect` for parallel design exploration. `architect skipped: existing reducer/effect architecture extends directly with typed unified rows and ambient data events; no new architectural fork.` Contract recorded in design/SPOTLIGHT.md.
-- [ ] 3. Throughput checkpoint:
-  - [ ] **Blocking first steps.** Freeze unified search API, calculator, and application/file ranking in VelaCore with tests before touching the shell.
-  - [ ] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then shell (`Sources/VelaApp`, `Scripts/verify-ui.sh`). Lead handles README/SYNTHESIS updates and final install while the shell is built.
-  - [ ] **Shared mutable state.** Lead owns Package.swift, design docs, TODOS, git index, and /Applications install. Delegates own disjoint directories and never commit. Core then app serialize on the SwiftPM build directory.
-  - [ ] **Smallest safe decomposition.** Two sequential owners: core model and tests, then shell data sources, effects, and UI. Parallel split would race on an unfrozen public API.
-- [ ] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner pending; app owner pending.)
-- [ ] 5. Verify on the matching surface.
-- [ ] 6. Commit small, ordered, verified units.
-- [ ] 7. If the design is contested, `interrogate` before shipping.
+- [x] 1. `how` over the affected subsystem. (Done: lead read Search.swift, VelaState search/selection/submit, LauncherView, AppController dispatch/effects, LauncherPanelView rows, and tested mdfind response time and exclusions.)
+- [x] 2. `architect` for parallel design exploration. `architect skipped: existing reducer/effect architecture extends directly with typed unified rows and ambient data events; no new architectural fork.` Contract recorded in design/SPOTLIGHT.md.
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Unified search API, calculator, and application/file ranking frozen in VelaCore with 208 tests before shell work.
+  - [x] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then shell (`Sources/VelaApp`, `Scripts/verify-ui.sh`). Lead handled README/SYNTHESIS updates, TCC folder-access consent, review fixes, and final install.
+  - [x] **Shared mutable state.** Lead owned Package.swift, design docs, TODOS, git index, and /Applications install. Delegates owned disjoint directories and never committed. Core then app ran sequentially on the SwiftPM build directory.
+  - [x] **Smallest safe decomposition.** Two sequential owners: core model and tests, then shell data sources, effects, and UI. Parallel split would race on an unfrozen public API.
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner: 208 tests; app owner: shell/UI/smoke; lead review added Files-and-Folders consent and TCC-aware file searching.)
+- [ ] 5. Verify on the matching surface. (Automated: 209 tests, zero-warning debug build, signed release, preview smoke screenshots for commands, Safari, calculator, files, web fallback, HUD; installed Vela untouched. Manual after install: app launch, file open, clipboard copy/refocus, browser fallback, Files-and-Folders Allow prompts, real hotkey with Round 2.)
+- [ ] 6. Commit small, ordered, verified units. (Core and shell commits landed; review-fix commit and install next.)
+- [ ] 7. If the design is contested, `interrogate` before shipping. (Two adversarial reviewers ran on Round 2; every finding was addressed or verified, no residual blockers. Verdict summary added to design/SPOTLIGHT.md.)
 - [ ] 8. Run Opening a PR. (skip: local-only repo, no remote)

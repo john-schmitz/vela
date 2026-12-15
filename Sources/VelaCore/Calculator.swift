@@ -1,9 +1,12 @@
 import Foundation
 
 public enum Calculator {
+    private static let maxInputLength = 256
+    private static let maxTokenCount = 128
+
     public static func evaluate(_ input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty, trimmed.count <= maxInputLength else { return nil }
         let body: String
         if trimmed.hasPrefix("=") {
             body = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -12,7 +15,7 @@ public enum Calculator {
             guard containsOperator(trimmed) else { return nil }
             body = trimmed
         }
-        guard let tokens = tokenize(body) else { return nil }
+        guard let tokens = tokenize(body), tokens.count <= maxTokenCount else { return nil }
         var parser = Parser(tokens: tokens)
         guard let value = parser.parseComplete(), value.isFinite else { return nil }
         return format(value)
@@ -103,8 +106,10 @@ public enum Calculator {
     }
 
     private struct Parser {
+        private static let maxDepth = 32
         let tokens: [Token]
         var index = 0
+        private var depth = 0
 
         init(tokens: [Token]) {
             self.tokens = tokens
@@ -154,7 +159,10 @@ public enum Calculator {
 
         private mutating func parseUnary() -> Double? {
             if let token = peek(), token == .plus || token == .minus {
+                guard depth < Self.maxDepth else { return nil }
                 advance()
+                depth += 1
+                defer { depth -= 1 }
                 guard let operand = parseUnary() else { return nil }
                 return token == .minus ? -operand : operand
             }
@@ -164,7 +172,10 @@ public enum Calculator {
         private mutating func parsePower() -> Double? {
             guard var base = parsePostfix() else { return nil }
             if peek() == .power {
+                guard depth < Self.maxDepth else { return nil }
                 advance()
+                depth += 1
+                defer { depth -= 1 }
                 guard let exponent = parseUnary() else { return nil }
                 base = pow(base, exponent)
                 guard base.isFinite else { return nil }
@@ -189,7 +200,10 @@ public enum Calculator {
                 advance()
                 return value
             case .leftParen:
+                guard depth < Self.maxDepth else { return nil }
                 advance()
+                depth += 1
+                defer { depth -= 1 }
                 guard let value = parseExpression(), peek() == .rightParen else { return nil }
                 advance()
                 return value

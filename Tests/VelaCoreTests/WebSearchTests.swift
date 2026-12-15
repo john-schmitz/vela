@@ -9,7 +9,9 @@ struct WebSearchTests {
         #expect(WebSearch.url(for: "  swift  ")?.absoluteString == "https://www.google.com/search?q=swift")
         #expect(WebSearch.url(for: "a&b=c")?.absoluteString == "https://www.google.com/search?q=a%26b%3Dc")
         #expect(WebSearch.url(for: "café")?.absoluteString == "https://www.google.com/search?q=caf%C3%A9")
-        #expect(WebSearch.url(for: "2+2")?.absoluteString == "https://www.google.com/search?q=2+2")
+        #expect(WebSearch.url(for: "2+2")?.absoluteString == "https://www.google.com/search?q=2%2B2")
+        #expect(WebSearch.url(for: "c++")?.absoluteString == "https://www.google.com/search?q=c%2B%2B")
+        #expect(WebSearch.url(for: "a+b c")?.absoluteString == "https://www.google.com/search?q=a%2Bb%20c")
         let url = try #require(WebSearch.url(for: "swift concurrency"))
         #expect(url.scheme == "https")
         #expect(url.host == "www.google.com")
@@ -52,7 +54,7 @@ struct WebSearchTests {
     @Test func punctuationOnlyNoMatchStaysEmptyWithNoResultsMessage() throws {
         var driver = LauncherDriver()
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
-        for query in ["!!!", "???", "!!%", "="] {
+        for query in ["!!!", "???", "!!%", "=", "-", "_", "--", " - "] {
             let view = try Fixture.firstPresentedView(driver.send(.queryChanged(query)))
             let search = try #require(Fixture.searchView(view))
             #expect(search.sections.isEmpty, "query \(query)")

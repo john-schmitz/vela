@@ -8,6 +8,10 @@ public enum WebSearch {
         components.host = "www.google.com"
         components.path = "/search"
         components.queryItems = [URLQueryItem(name: "q", value: trimmed)]
+        // Google decodes query strings as form data, where a literal plus means space.
+        if let encoded = components.percentEncodedQuery {
+            components.percentEncodedQuery = encoded.replacingOccurrences(of: "+", with: "%2B")
+        }
         return components.url
     }
 
@@ -155,7 +159,7 @@ extension CommandCatalog {
     /// Non-empty queries return matches sorted by score descending with ties in catalog order.
     /// Blank queries return every command in catalog order.
     public func ranked(matching query: String) -> [CommandID] {
-        if FuzzySearch.tokens(for: query).isEmpty {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return commands.map(\.id)
         }
         let scored: [(index: Int, id: CommandID, score: Int)] = commands.enumerated().compactMap { index, command in
@@ -183,7 +187,7 @@ enum SearchResults {
         applications: [ApplicationItem] = [],
         files: [FileItem] = []
     ) -> [ResultSection] {
-        guard !FuzzySearch.tokens(for: query).isEmpty else {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return defaultSections(catalog: catalog, recents: recents)
         }
         var rows: [SearchRow] = []

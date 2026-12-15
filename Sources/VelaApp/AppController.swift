@@ -88,7 +88,9 @@ final class AppController: NSObject {
 
         reloadApplications()
         hotkeys.install { [weak self] in self?.hotkeyPressed() }
-        registerStartupHotkey()
+        if !options.uiTestPreview {
+            registerStartupHotkey()
+        }
         if let warningHUD = existing.load.startupHUD {
             hud.show(warningHUD)
         }
@@ -184,6 +186,7 @@ final class AppController: NSObject {
             pendingFileSearch?.cancel()
             pendingFileSearch = nil
             activeFileQuery = nil
+            fileSearch.cancel()
             return
         }
         let query = search.query
@@ -191,6 +194,7 @@ final class AppController: NSObject {
         activeFileQuery = query
         pendingFileSearch?.cancel()
         pendingFileSearch = nil
+        fileSearch.cancel()
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {
             dispatch(.fileResultsUpdated(query: query, items: []), refresh: false)
             return
@@ -277,6 +281,7 @@ final class AppController: NSObject {
 
         case .openURL(let url):
             if !NSWorkspace.shared.open(url) {
+                recoverFocusAfterFailedOpen()
                 hud.show(HUD(text: "Couldn't open the web search.", tone: .error, display: nil))
             }
         }
@@ -284,7 +289,14 @@ final class AppController: NSObject {
 
     private func openPath(_ path: String, failure: String) {
         if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
+            recoverFocusAfterFailedOpen()
             hud.show(HUD(text: failure, tone: .error, display: nil))
+        }
+    }
+
+    private func recoverFocusAfterFailedOpen() {
+        if !probes.activateLastExternalApp() {
+            NSApp.hide(nil)
         }
     }
 

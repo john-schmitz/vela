@@ -4,18 +4,28 @@ import VelaCore
 final class FileSearchService: @unchecked Sendable {
     private static let executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
     private static let newline: UInt8 = 0x0A
-    private static let maxBytes = 256 * 1024
-    private static let maxLines = 150
+    private static let maxRawBytes = 2 * 1024 * 1024
+    private static let maxRawLines = 20_000
     private static let maxResults = 40
+    private static let searchTimeout: TimeInterval = 2.5
     private static let excludedComponents: Set<String> = ["Library", "node_modules", ".git", "Pods"]
     private static let folderAccessRequestKey = "vela.requestedFileSearchFolders"
     private static let protectedFolders = ["Documents", "Desktop", "Downloads"]
 
     private let queue = DispatchQueue(label: "dev.john.vela.file-search", qos: .userInitiated)
     private let requestFolderAccess: Bool
+    private let stateLock = NSLock()
+    private var generation: UInt64 = 0
 
     init(requestFolderAccess: Bool = true) {
         self.requestFolderAccess = requestFolderAccess
+    }
+
+    /// Invalidates queued and in-flight searches so stale queries stop before running mdfind.
+    func cancel() {
+        stateLock.lock()
+        generation &+= 1
+        stateLock.unlock()
     }
 
     func search(query: String, completion: @escaping @Sendable ([FileItem]) -> Void) {
@@ -24,14 +34,29 @@ final class FileSearchService: @unchecked Sendable {
             completion([])
             return
         }
+        stateLock.lock()
+        generation &+= 1
+        let token = generation
+        stateLock.unlock()
         let shouldRequestAccess = requestFolderAccess
-        queue.async {
+
+        queue.async { [weak self] in
+            guard let self, self.isCurrent(token) else { return }
             if shouldRequestAccess {
                 Self.requestProtectedFolderAccessIfNeeded()
             }
+            guard self.isCurrent(token) else { return }
             let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-            completion(Self.items(for: trimmed, home: home))
+            let items = Self.items(for: trimmed, home: home) { self.isCurrent(token) }
+            guard self.isCurrent(token) else { return }
+            completion(items)
         }
+    }
+
+    private func isCurrent(_ token: UInt64) -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return generation == token
     }
 
     /// mdfind inherits this app's TCC decisions. Listing each protected folder once makes macOS
@@ -49,47 +74,11 @@ final class FileSearchService: @unchecked Sendable {
         defaults.set(true, forKey: folderAccessRequestKey)
     }
 
-    private static func items(for query: String, home: String) -> [FileItem] {
-        guard let output = runMDFind(query: query, home: home) else { return [] }
-        let lines = uniqueLines(from: output)
-        let prefix = home + "/"
-        let fileManager = FileManager.default
-        var items: [FileItem] = []
-        for path in lines {
-            guard items.count < maxResults else { break }
-            guard path.hasPrefix(prefix) else { continue }
-            let components = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: true)
-            guard !components.isEmpty else { continue }
-            let excluded = components.contains { component in
-                component.hasPrefix(".") || excludedComponents.contains(String(component))
-            }
-            if excluded { continue }
-            var isDirectory: ObjCBool = false
-            guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory) else { continue }
-            let name = (path as NSString).lastPathComponent
-            guard !name.isEmpty else { continue }
-            let parent = (path as NSString).deletingLastPathComponent
-            let directory: String
-            if parent == home {
-                directory = "~"
-            } else if parent.hasPrefix(prefix) {
-                directory = "~\(parent.dropFirst(home.count))"
-            } else {
-                directory = parent
-            }
-            items.append(
-                FileItem(
-                    path: path,
-                    name: name,
-                    directory: directory,
-                    isDirectory: isDirectory.boolValue
-                )
-            )
-        }
-        return items
-    }
-
-    private static func runMDFind(query: String, home: String) -> Data? {
+    private static func items(
+        for query: String,
+        home: String,
+        isCurrent: () -> Bool
+    ) -> [FileItem] {
         let process = Process()
         process.executableURL = executableURL
         process.arguments = ["-onlyin", home, "-name", query]
@@ -100,49 +89,90 @@ final class FileSearchService: @unchecked Sendable {
         do {
             try process.run()
         } catch {
-            return nil
+            return []
         }
         try? stdout.fileHandleForWriting.close()
 
-        let handle = stdout.fileHandleForReading
-        var buffer = Data()
-        var lineCount = 0
-        var truncated = false
-        while true {
-            let chunk = handle.availableData
-            if chunk.isEmpty { break }
-            buffer.append(chunk)
-            lineCount += chunk.reduce(into: 0) { count, byte in
-                if byte == newline { count += 1 }
-            }
-            if buffer.count >= maxBytes || lineCount >= maxLines {
-                truncated = true
-                break
+        let timeout = DispatchWorkItem {
+            if process.isRunning {
+                process.terminate()
             }
         }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(
+            deadline: .now() + searchTimeout,
+            execute: timeout
+        )
+
+        let handle = stdout.fileHandleForReading
+        let prefix = home + "/"
+        let fileManager = FileManager.default
+        var items: [FileItem] = []
+        var seen = Set<String>()
+        var pending = Data()
+        var rawBytes = 0
+        var rawLines = 0
+
+        while items.count < maxResults, rawBytes < maxRawBytes, rawLines < maxRawLines, isCurrent() {
+            let chunk = handle.availableData
+            if chunk.isEmpty { break }
+            rawBytes += chunk.count
+            pending.append(chunk)
+            while let newlineIndex = pending.firstIndex(of: newline) {
+                let line = pending.subdata(in: pending.startIndex..<newlineIndex)
+                pending.removeSubrange(pending.startIndex...newlineIndex)
+                rawLines += 1
+                guard let path = String(data: line, encoding: .utf8), !path.isEmpty,
+                      seen.insert(path).inserted else {
+                    if rawLines >= maxRawLines { break }
+                    continue
+                }
+                if let item = item(for: path, home: home, prefix: prefix, fileManager: fileManager) {
+                    items.append(item)
+                }
+                if items.count >= maxResults || rawLines >= maxRawLines { break }
+            }
+        }
+
         try? handle.close()
-        if truncated && process.isRunning {
+        timeout.cancel()
+        if process.isRunning {
             process.terminate()
         }
         process.waitUntilExit()
-        return truncated ? trimmedToCompleteLines(buffer) : buffer
+        return isCurrent() ? items : []
     }
 
-    private static func trimmedToCompleteLines(_ data: Data) -> Data {
-        guard data.last != newline else { return data }
-        guard let lastNewline = data.lastIndex(of: newline) else { return Data() }
-        return Data(data[data.startIndex...lastNewline])
-    }
-
-    private static func uniqueLines(from data: Data) -> [String] {
-        var seen = Set<String>()
-        var lines: [String] = []
-        for line in data.split(separator: newline, omittingEmptySubsequences: true) {
-            let text = String(decoding: line, as: UTF8.self)
-            guard !text.isEmpty, seen.insert(text).inserted else { continue }
-            lines.append(text)
-            if lines.count >= maxLines { break }
+    private static func item(
+        for path: String,
+        home: String,
+        prefix: String,
+        fileManager: FileManager
+    ) -> FileItem? {
+        guard path.hasPrefix(prefix) else { return nil }
+        let components = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: true)
+        guard !components.isEmpty else { return nil }
+        let excluded = components.contains { component in
+            component.hasPrefix(".") || excludedComponents.contains(String(component))
         }
-        return lines
+        if excluded { return nil }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory) else { return nil }
+        let name = (path as NSString).lastPathComponent
+        guard !name.isEmpty else { return nil }
+        let parent = (path as NSString).deletingLastPathComponent
+        let directory: String
+        if parent == home {
+            directory = "~"
+        } else if parent.hasPrefix(prefix) {
+            directory = "~\(parent.dropFirst(home.count))"
+        } else {
+            directory = parent
+        }
+        return FileItem(
+            path: path,
+            name: name,
+            directory: directory,
+            isDirectory: isDirectory.boolValue
+        )
     }
 }

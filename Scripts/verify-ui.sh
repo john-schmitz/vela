@@ -19,6 +19,7 @@ PREVIEW="dist/VelaPreview.app"
 PREVIEW_BUNDLE_ID="dev.john.vela.preview"
 PREVIEW_OWNER="VelaPreview"
 PREVIEW_EXEC_PATTERN='dist/VelaPreview.app/Contents/MacOS/Vela'
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 probe() {
   "$OUT/window-probe" "$PREVIEW_OWNER"
@@ -34,6 +35,8 @@ stop_preview() {
 
 cleanup() {
   stop_preview
+  # Leaving the preview registered would make it compete with the installed app for vela:// links.
+  "$LSREGISTER" -u "$PWD/$PREVIEW" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 

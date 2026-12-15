@@ -265,16 +265,29 @@ private struct SearchResultsList: View {
                 .onAppear {
                     scroll(proxy, to: search.selected, animated: false)
                 }
-                .onChange(of: search.selected) { _, newValue in
-                    if pendingHoverID == newValue {
+                .onChange(of: scrollKey) { _, newValue in
+                    if pendingHoverID == newValue.selected {
                         pendingHoverID = nil
                         return
                     }
                     pendingHoverID = nil
-                    scroll(proxy, to: newValue, animated: true)
+                    scroll(proxy, to: newValue.selected, animated: true)
                 }
             }
         }
+    }
+
+    private struct ScrollKey: Equatable {
+        let selected: ResultID?
+        let index: Int?
+    }
+
+    private var scrollKey: ScrollKey {
+        let rows = search.sections.flatMap(\.rows)
+        let index = search.selected.flatMap { selected in
+            rows.firstIndex(where: { $0.id == selected })
+        }
+        return ScrollKey(selected: search.selected, index: index)
     }
 
     private func sectionHeader(_ title: String, isFirst: Bool) -> some View {
@@ -389,12 +402,30 @@ private struct SearchRowView: View {
     }
 }
 
+private enum FileIconCache {
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 256
+        return cache
+    }()
+
+    static func icon(for path: String) -> NSImage {
+        let key = path as NSString
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        cache.setObject(icon, forKey: key)
+        return icon
+    }
+}
+
 private struct FileIcon: View {
     let path: String
     var size: CGFloat = 30
 
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+        Image(nsImage: FileIconCache.icon(for: path))
             .resizable()
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)

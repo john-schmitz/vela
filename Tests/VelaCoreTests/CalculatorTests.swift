@@ -83,6 +83,19 @@ struct CalculatorTests {
         #expect(Calculator.evaluate("(10^200)*(10^200)") == nil)
     }
 
+    @Test func rejectsDeeplyNestedOrOversizedExpressionsWithoutCrashing() {
+        let nested = String(repeating: "(", count: 6000) + "1" + String(repeating: ")", count: 6000)
+        #expect(Calculator.evaluate(nested) == nil)
+        let moderateNesting = String(repeating: "(", count: 40) + "1" + String(repeating: ")", count: 40)
+        #expect(Calculator.evaluate(moderateNesting) == nil)
+        let allowedNesting = String(repeating: "(", count: 20) + "1" + String(repeating: ")", count: 20)
+        #expect(Calculator.evaluate(allowedNesting) == "1")
+        let unaryChain = "=" + String(repeating: "-", count: 500) + "5"
+        #expect(Calculator.evaluate(unaryChain) == nil)
+        let longSum = (1...300).map(String.init).joined(separator: "+")
+        #expect(Calculator.evaluate(longSum) == nil)
+    }
+
     @Test func formatsResultsWithPOSIXLocaleAndRoundingRules() {
         #expect(Calculator.evaluate("1/3") == "0.3333333333")
         #expect(Calculator.evaluate("2/3") == "0.6666666667")

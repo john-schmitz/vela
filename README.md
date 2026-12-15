@@ -326,7 +326,7 @@ make smoke    # launch a preview instance, check panel and HUD windows, save scr
 make clean    # remove build products and dist/
 ```
 
-`make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed, addresses links to that copy only, captures screenshots for window-command, application, calculator, file, web-search, and HUD states in `dist/verify/`, and quits only the preview process. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders.
+`make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed, skips hotkey registration in that copy, addresses links to that copy only, captures screenshots for window-command, application, calculator, file, web-search, and HUD states in `dist/verify/`, quits only the preview process, and unregisters the preview bundle from LaunchServices so `vela://` links continue to open your installed app. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders.
 
 This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
 
@@ -343,7 +343,7 @@ To preview the launcher UI without Accessibility permission when no other Vela c
 
 ```sh
 open -n dist/Vela.app --args --ui-test
-open "vela://launcher?query=left"
+open -a "$PWD/dist/Vela.app" "vela://launcher?query=left"
 ```
 
 To open the argument step directly for layout checks, pass a command ID that takes an argument:
