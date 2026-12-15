@@ -47,6 +47,8 @@ struct ConfigEditResult {
 final class AppController: NSObject {
     private static let elementCacheLimit = 64
     private static let desktopActivationTimeout: Duration = .milliseconds(450)
+    private static let appCatalogMaxAge: Duration = .seconds(60)
+    private static let fileSearchDebounce: TimeInterval = 0.12
 
     private var state: VelaState
     private let clock = ContinuousClock()
@@ -55,10 +57,14 @@ final class AppController: NSObject {
     private let store = ConfigStore()
     private let hotkeys = CarbonHotkeys()
     private let hud = HUDController()
+    private let fileSearch: FileSearchService
     private var currentRegistration: HotkeyRegistration?
     private var pendingActivation: pid_t?
     private var elements: [WindowKey: AXUIElement] = [:]
     private var elementOrder: [WindowKey] = []
+    private var lastAppCatalogLoad: ContinuousClock.Instant?
+    private var pendingFileSearch: DispatchWorkItem?
+    private var activeFileQuery: String?
 
     private lazy var panel: LauncherPanelController = LauncherPanelController(
         send: { [weak self] event in self?.send(event) },
@@ -75,10 +81,12 @@ final class AppController: NSObject {
     init(arguments: [String] = CommandLine.arguments) {
         let options = LaunchOptions.parse(arguments)
         probes = FocusProbeService(previewMode: options.uiTestPreview)
+        fileSearch = FileSearchService(requestFolderAccess: !options.uiTestPreview)
         let existing = store.loadOrCreateDefault()
         state = VelaState(load: existing.load)
         super.init()
 
+        reloadApplications()
         hotkeys.install { [weak self] in self?.hotkeyPressed() }
         registerStartupHotkey()
         if let warningHUD = existing.load.startupHUD {
@@ -101,10 +109,16 @@ final class AppController: NSObject {
             panel.bringToFront()
             return
         }
+        if state.launcher == nil {
+            refreshApplicationsIfStale()
+        }
         send(.hotkeyPressed(capture(probes.probeForHotkey())))
     }
 
     func open(_ url: URL) {
+        if case .success(.launcher(_)) = DeeplinkParser.parse(url) {
+            refreshApplicationsIfStale()
+        }
         send(.urlOpened(url, probe: capture(probes.probeForURL())))
     }
 
@@ -147,8 +161,57 @@ final class AppController: NSObject {
             }
             queue.append(contentsOf: followUps)
         }
+        syncFileSearch()
         if refresh {
             refreshSettings()
+        }
+    }
+
+    private func reloadApplications() {
+        lastAppCatalogLoad = clock.now
+        dispatch(.applicationsUpdated(AppCatalog.load()), refresh: false)
+    }
+
+    private func refreshApplicationsIfStale() {
+        if let lastAppCatalogLoad, lastAppCatalogLoad.duration(to: clock.now) < Self.appCatalogMaxAge {
+            return
+        }
+        reloadApplications()
+    }
+
+    private func syncFileSearch() {
+        guard let session = state.launcher, case .search(let search) = session.mode else {
+            pendingFileSearch?.cancel()
+            pendingFileSearch = nil
+            activeFileQuery = nil
+            return
+        }
+        let query = search.query
+        guard activeFileQuery != query else { return }
+        activeFileQuery = query
+        pendingFileSearch?.cancel()
+        pendingFileSearch = nil
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {
+            dispatch(.fileResultsUpdated(query: query, items: []), refresh: false)
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.startFileSearch(for: query)
+            }
+        }
+        pendingFileSearch = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fileSearchDebounce, execute: work)
+    }
+
+    private func startFileSearch(for query: String) {
+        guard activeFileQuery == query else { return }
+        fileSearch.search(query: query) { [weak self] items in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.send(.fileResultsUpdated(query: query, items: items))
+                }
+            }
         }
     }
 
@@ -200,6 +263,28 @@ final class AppController: NSObject {
 
         case .openAccessibilitySettings:
             probes.openAccessibilitySettings()
+
+        case .openApplication(let item):
+            openPath(item.path, failure: "Couldn't open \(item.name).")
+
+        case .openFile(let item):
+            openPath(item.path, failure: "Couldn't open \(item.name).")
+
+        case .copyToClipboard(let text):
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            _ = pasteboard.setString(text, forType: .string)
+
+        case .openURL(let url):
+            if !NSWorkspace.shared.open(url) {
+                hud.show(HUD(text: "Couldn't open the web search.", tone: .error, display: nil))
+            }
+        }
+    }
+
+    private func openPath(_ path: String, failure: String) {
+        if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
+            hud.show(HUD(text: failure, tone: .error, display: nil))
         }
     }
 
@@ -437,7 +522,7 @@ final class AppController: NSObject {
               let command = state.catalog[id],
               command.takesArgument else { return }
         send(.hotkeyPressed(capture(probes.probeForHotkey())))
-        send(.highlight(id))
+        send(.highlight(.command(id)))
         send(.submit)
     }
 }

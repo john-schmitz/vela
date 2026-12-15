@@ -15,3 +15,19 @@
 - [x] 6. Commit small, ordered, verified units. (Three commits: design docs, VelaCore, VelaApp shell + build/smoke. One follow-up commit for review fixes and review record.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Done: 3 independent adversarial reviewers; verdict, resolutions, and dismissed findings recorded in design/REVIEW.md.)
 - [ ] 8. Run Opening a PR. (skip when no git remote exists: local-only project)
+
+## Spotlight round (Round 2)
+
+- [x] Read the Principles section in full. (First item; read in Round 1, applied again here.)
+- [ ] 1. `how` over the affected subsystem. (Done: lead read Search.swift, VelaState search/selection/submit, LauncherView, AppController dispatch/effects, LauncherPanelView rows, and tested mdfind response time.)
+- [ ] 2. `architect` for parallel design exploration. `architect skipped: existing reducer/effect architecture extends directly with typed unified rows and ambient data events; no new architectural fork.` Contract recorded in design/SPOTLIGHT.md.
+- [ ] 3. Throughput checkpoint:
+  - [ ] **Blocking first steps.** Freeze unified search API, calculator, and application/file ranking in VelaCore with tests before touching the shell.
+  - [ ] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then shell (`Sources/VelaApp`, `Scripts/verify-ui.sh`). Lead handles README/SYNTHESIS updates and final install while the shell is built.
+  - [ ] **Shared mutable state.** Lead owns Package.swift, design docs, TODOS, git index, and /Applications install. Delegates own disjoint directories and never commit. Core then app serialize on the SwiftPM build directory.
+  - [ ] **Smallest safe decomposition.** Two sequential owners: core model and tests, then shell data sources, effects, and UI. Parallel split would race on an unfrozen public API.
+- [ ] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner pending; app owner pending.)
+- [ ] 5. Verify on the matching surface.
+- [ ] 6. Commit small, ordered, verified units.
+- [ ] 7. If the design is contested, `interrogate` before shipping.
+- [ ] 8. Run Opening a PR. (skip: local-only repo, no remote)

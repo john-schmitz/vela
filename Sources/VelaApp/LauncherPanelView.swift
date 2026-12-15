@@ -66,6 +66,22 @@ struct CommandStyle {
     }
 
     @MainActor
+    static var calculator: CommandStyle {
+        CommandStyle(
+            symbol: Symbols.resolve("plus.forwardslash.minus", fallback: Symbols.resolve("function", fallback: "plusminus")),
+            color: Color(red: 0.13, green: 0.68, blue: 0.62)
+        )
+    }
+
+    @MainActor
+    static var web: CommandStyle {
+        CommandStyle(
+            symbol: Symbols.resolve("globe", fallback: "network"),
+            color: Color(red: 0.26, green: 0.55, blue: 0.98)
+        )
+    }
+
+    @MainActor
     private static func categoryStyle(_ category: CommandCategory) -> CommandStyle {
         switch category {
         case .window:
@@ -198,7 +214,7 @@ private struct SearchLayout: View {
                     .foregroundStyle(Color.white.opacity(0.55))
                 CommandTextField(
                     text: search.query,
-                    placeholder: "Search commands",
+                    placeholder: "Search apps, files, and commands",
                     fontSize: 22,
                     onChange: { send(.queryChanged($0)) }
                 )
@@ -218,7 +234,7 @@ private struct SearchLayout: View {
 private struct SearchResultsList: View {
     let search: SearchView
     let send: (VelaEvent) -> Void
-    @State private var pendingHoverID: CommandID?
+    @State private var pendingHoverID: ResultID?
 
     var body: some View {
         if let message = search.emptyMessage {
@@ -231,14 +247,14 @@ private struct SearchResultsList: View {
                             if let title = section.title {
                                 sectionHeader(title, isFirst: index == 0)
                             }
-                            ForEach(section.rows, id: \.command) { row in
+                            ForEach(section.rows, id: \.id) { row in
                                 SearchRowView(
                                     row: row,
-                                    isSelected: row.command == search.selected,
+                                    isSelected: row.id == search.selected,
                                     onHover: { hovering in handleHover(hovering, row: row) },
                                     onTap: { handleTap(row) }
                                 )
-                                .id(row.command)
+                                .id(row.id)
                             }
                         }
                     }
@@ -280,7 +296,7 @@ private struct SearchResultsList: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.78))
                 .multilineTextAlignment(.center)
-            Text("Try \"left\", \"third\", \"max\", or \"center\".")
+            Text("Try \"safari\", \"left\", or \"2+2\".")
                 .font(.system(size: 12.5))
                 .foregroundStyle(PanelTheme.tertiaryText)
         }
@@ -289,17 +305,17 @@ private struct SearchResultsList: View {
     }
 
     private func handleHover(_ hovering: Bool, row: SearchRow) {
-        guard hovering, row.command != search.selected else { return }
-        pendingHoverID = row.command
-        send(.highlight(row.command))
+        guard hovering, row.id != search.selected else { return }
+        pendingHoverID = row.id
+        send(.highlight(row.id))
     }
 
     private func handleTap(_ row: SearchRow) {
-        send(.highlight(row.command))
+        send(.highlight(row.id))
         send(.submit)
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, to id: CommandID?, animated: Bool) {
+    private func scroll(_ proxy: ScrollViewProxy, to id: ResultID?, animated: Bool) {
         guard let id else { return }
         if animated {
             withAnimation(.easeOut(duration: 0.12)) {
@@ -318,20 +334,31 @@ private struct SearchRowView: View {
     let onTap: () -> Void
 
     var body: some View {
-        let style = CommandStyle.style(for: row.command, category: row.category)
         HStack(spacing: 12) {
-            CommandIcon(style: style, size: 30)
-            Text(row.title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.white.opacity(isSelected ? 0.98 : 0.86))
-                .lineLimit(1)
-            Spacer(minLength: 12)
-            Text(row.category.title)
+            icon
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(isSelected ? 0.98 : 0.86))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let subtitle = row.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(isSelected ? 0.62 : 0.46))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.categoryTitle)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Color.white.opacity(isSelected ? 0.68 : 0.40))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 10)
-        .frame(height: 48)
+        .frame(height: 50)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected ? PanelTheme.selectionFill : Color.clear)
@@ -343,6 +370,35 @@ private struct SearchRowView: View {
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover(perform: onHover)
         .onTapGesture(perform: onTap)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch row.kind {
+        case .command(let commandID, let category):
+            CommandIcon(style: CommandStyle.style(for: commandID, category: category), size: 30)
+        case .application(let item):
+            FileIcon(path: item.path)
+        case .file(let item):
+            FileIcon(path: item.path)
+        case .calculator:
+            CommandIcon(style: CommandStyle.calculator, size: 30)
+        case .webSearch:
+            CommandIcon(style: CommandStyle.web, size: 30)
+        }
+    }
+}
+
+private struct FileIcon: View {
+    let path: String
+    var size: CGFloat = 30
+
+    var body: some View {
+        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size, height: size)
     }
 }
 

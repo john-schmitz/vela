@@ -41,6 +41,12 @@
 	<true/>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Vela reads file names on your Desktop so you can find and open them from the launcher.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Vela reads file names in your Documents folder so you can find and open them from the launcher.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Vela reads file names in your Downloads folder so you can find and open them from the launcher.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

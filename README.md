@@ -1,6 +1,6 @@
 # Vela
 
-Vela is a menu-bar window manager for macOS with a Spotlight-style launcher. Press one shortcut, type a command such as `left half`, press Return, and the focused window moves. It replaces the window-management part of Raycast without an account, network access, or extensions.
+Vela is a menu-bar window manager and Spotlight-style launcher for macOS. Press one shortcut, type a window command such as `left half`, an app or file name, or `2+2`, then press Return. Window commands move the focused window. Apps launch. Home files open. Calculations copy their result. It replaces Raycast's window management and basic Spotlight search without an account or extensions.
 
 Vela is a local build. The build output is `dist/Vela.app`, and `make install` copies it to `/Applications/Vela.app`.
 
@@ -23,15 +23,34 @@ Vela is signed with an identifier-based designated requirement, `identifier "dev
 
 ## Use the launcher
 
-1. Focus the window you want to move.
+1. Focus the window you want to move, or the app you want to return to after a calculation.
 2. Press `⌥Space` (or your chosen shortcut).
-3. Type part of a command, for example `left`, `third`, `max`, `display`, or `center`.
-4. Use `↑` and `↓` to choose a command. Press `Return` or click a row to run it.
+3. Type an app name, file name, calculation, or window command. For example: `safari`, `report`, `2+2`, `left`, `third`, `max`, or `center`.
+4. Use `↑` and `↓` to choose a row. Press `Return` or click a row to run it.
 5. Press `Escape` to close the launcher and return to the app you were using.
 
-The launcher opens on the display that contains the target window. If no window has focus, it opens on the display with the mouse pointer. Typing on the launcher searches command titles, keywords, and categories. Commands that need values, **Resize Window…** and **Move Window…**, open an input step with live validation. Press `Escape` in that step to return to the results.
+The launcher opens on the display that contains the target window. If no window has focus, it opens on the display with the mouse pointer. With an empty search field, it lists recent window commands and then every window command grouped by category. Once you type, the same list searches applications, home files and folders, calculations, and window commands together. Commands that need values, **Resize Window…** and **Move Window…**, open an input step with live validation. Press `Escape` in that step to return to the results.
 
-A short message appears at the bottom of the display after each command. Success messages fade after a second. Errors stay for about three seconds.
+A short message appears at the bottom of the display after window commands, calculations, and errors. Success messages fade after a second. Errors stay for about three seconds.
+
+## Spotlight search
+
+| You type | What appears | Return does |
+| --- | --- | --- |
+| `2+2`, `(18*4)/3`, `50%`, `2^10`, `= 5` | Calculator row pinned first, showing the result. | Copies the result to the clipboard, returns focus to your previous app, and shows `Copied <result>`. |
+| `safari`, `notes`, `terminal` | Matching applications with their real icons. | Launches the app. |
+| `report`, `vela`, `invoice` | Matching home files and folders from the Spotlight index. | Opens the file in its default app or opens the folder in Finder. |
+| `left`, `max`, `third`, `restore` | Matching window commands as before. | Runs the window command. |
+| `zzzz` when nothing local matches | One row: `Search the web for "zzzz"`. | Opens a Google search in your default browser. |
+
+- **Applications** come from `/Applications`, `/System/Applications`, and `~/Applications`. Vela scans them at startup and refreshes the catalog before opening the launcher when it is older than 60 seconds. Vela does not list itself.
+- **Files and folders** are matched by name through Spotlight metadata, limited to your home folder. File lookup starts when the query has at least two characters and waits 120 ms after the last keystroke. Hidden paths, `Library`, `node_modules`, `.git`, and `Pods` are skipped. Up to 6 file rows appear in one result list of at most 40 local matches.
+- **File access permission.** macOS protects `Documents`, `Desktop`, and `Downloads`. The first file search asks for Files-and-Folders access to those three folders. Allow it once and Spotlight results include them. If you decline, file search still covers the rest of your home folder; you can change access later in **System Settings > Privacy & Security > Files and Folders**.
+- **Calculator** supports `+`, `-`, `*`, `/`, `^`, parentheses, unary signs, decimals, and postfix `%` as divide by 100. A leading `=` forces calculation mode. Results round to 10 decimal places and trim trailing zeros. There are no functions, constants, unit conversions, or currency conversions.
+- **Web search** appears only when no calculator, app, file, or window command matches and the query has at least one letter or number. It always uses Google.
+- **Ranking** puts the calculator first, then local matches by relevance. For equal scores, window commands come before applications, which come before files. Ties inside each kind keep catalog order for commands and name order for apps and files. When file results arrive, the top row becomes selected if you have not moved the selection.
+
+For example, typing `chr` can surface Chrome, typing `left` still surfaces `Left Half` first, and typing `2+2` shows `4` at the top. Pressing Return on `4` copies `4` and takes you back to the window you were using so you can paste it.
 
 ### Resize and move arguments
 
@@ -272,11 +291,23 @@ These Raycast window-management features are not part of Vela:
 
 `Next Desktop` and `Previous Desktop` are included because they only need synthetic key events. Vela never moves a window to a specific desktop.
 
+These Spotlight features are also out of scope:
+
+- Contacts, Calendar, Mail, Messages, Reminders, Music, and System Settings panes.
+- Dictionary definitions, unit conversions, and currency conversions.
+- Quick Look previews, inline previews, and file management actions.
+- File search outside the home folder or searches by file content.
+- Custom web search engines or search suggestions.
+
 ## Known limitations
 
 - Vela identifies windows by their `CGWindowID`, read through the private `_AXUIElementGetWindow` symbol. Tiling utilities have used this symbol for years, but it is not public API. If a macOS update removes it, Vela falls back to `CFHash` identity. Restore history and half-repeat state may reset more often in that fallback.
 - Vela plans a launcher command from the target frame captured when you opened the launcher. If another process moves the window while the launcher is open, Restore history records the captured frame. The next command re-reads the live frame.
-- Restore history, half-repeat state, and recent commands live in memory and reset when Vela quits.
+- Restore history, half-repeat state, and recent window commands live in memory and reset when Vela quits. Applications and files do not enter the Recent section.
+- File search relies on the Spotlight metadata index for your home folder. Files excluded from Spotlight, on unindexed volumes, or outside your home folder do not appear. `Documents`, `Desktop`, and `Downloads` require allowing Vela under Files and Folders; without that access those folders are omitted. The lookup runs after a short debounce, so file rows can appear a moment after the first app and command results.
+- The application catalog refreshes before opening the launcher when it is older than 60 seconds. An app installed while Vela is running can take one launcher open to appear.
+- Calculator formatting keeps 10 decimal places. It does not do exact rational arithmetic or symbolic math.
+- Web search always opens Google, even if another browser or search engine is your default.
 - Accessibility calls run synchronously on the main thread with short timeouts. A hung app can delay a command by a fraction of a second. Minimize on Display visits apps one at a time.
 - `Next Desktop` and `Previous Desktop` send `Control+Right` and `Control+Left` regardless of custom Mission Control shortcuts.
 - On a warm launch, macOS activates Vela before delivering a `vela://` link. To keep the target window useful, Vela tracks the last external app that was active and targets it when Vela has no visible window of its own. A visible Settings or launcher window keeps the strict rule that Vela never targets itself, so close Settings before running a command link with plain `open`, or use `open -g`.
@@ -295,7 +326,7 @@ make smoke    # launch a preview instance, check panel and HUD windows, save scr
 make clean    # remove build products and dist/
 ```
 
-`make smoke` quits any running preview instance when it finishes and refuses to run if Vela is already open. It needs a graphical session and Screen Recording permission for `screencapture`.
+`make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed, addresses links to that copy only, captures screenshots for window-command, application, calculator, file, web-search, and HUD states in `dist/verify/`, and quits only the preview process. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders.
 
 This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
 
@@ -308,7 +339,7 @@ The package has two targets:
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 
-To preview the launcher UI without Accessibility permission, launch the binary with the development flag and open a prefilled launcher link:
+To preview the launcher UI without Accessibility permission when no other Vela copy is running, launch the bundle with the development flag and open a prefilled launcher link:
 
 ```sh
 open -n dist/Vela.app --args --ui-test
@@ -321,7 +352,15 @@ To open the argument step directly for layout checks, pass a command ID that tak
 open -n dist/Vela.app --args --ui-test --ui-test-argument resize-window
 ```
 
-The preview flags only bypass the permission screen for screenshots and layout checks. Commands still require real Accessibility permission. Quit preview instances with `pkill -x Vela` before launching Vela normally.
+When an installed Vela is already running, use the preview copy built by `make smoke` so the two instances stay separate:
+
+```sh
+open -n dist/VelaPreview.app --args --ui-test
+open -a "$PWD/dist/VelaPreview.app" "vela://launcher?query=2%2B2"
+pkill -f 'dist/VelaPreview.app/Contents/MacOS/Vela'
+```
+
+The preview flags only bypass the permission screen for screenshots and layout checks. Commands still require real Accessibility permission, and preview mode does not request Files-and-Folders access.
 
 Configuration lives at `~/Library/Application Support/Vela/config.json`. Accessibility permission cannot be granted from tests, so `make test` covers the pure core, and real window movement is checked with the deeplink commands in [Deeplinks](#deeplinks) after you grant access.
 
@@ -330,6 +369,8 @@ Configuration lives at `~/Library/Application Support/Vela/config.json`. Accessi
 The architecture and design decision record live in `design/`:
 
 - `design/BRIEF.md` records the v1 scope and behavior policies.
-- `design/SYNTHESIS.md` is the implementation contract.
+- `design/SYNTHESIS.md` is the implementation contract for window management and the shell.
+- `design/SPOTLIGHT.md` records the Round 2 Spotlight search contract.
+- `design/REVIEW.md` records the adversarial review verdict and resolutions.
 - `design/candidate-1/design.md` and `design/candidate-2/design.md` are the two explored designs.
 - `design/RUBRIC.md` is the scoring rubric used to pick between them.
