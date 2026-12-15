@@ -32,7 +32,7 @@ struct CommandStyle {
     let color: Color
 
     @MainActor
-    static func style(for command: CommandID, categoryTitle: String?) -> CommandStyle {
+    static func style(for command: CommandID, category: CommandCategory?) -> CommandStyle {
         switch command {
         case .resizeWindow:
             return CommandStyle(
@@ -53,7 +53,7 @@ struct CommandStyle {
         case .moveRight:
             return edgeStyle("arrow.right.to.line", fallback: "arrow.right")
         default:
-            return categoryStyle(categoryTitle ?? "")
+            return categoryStyle(category ?? .window)
         }
     }
 
@@ -66,64 +66,59 @@ struct CommandStyle {
     }
 
     @MainActor
-    private static func categoryStyle(_ title: String) -> CommandStyle {
-        switch title {
-        case "Window":
+    private static func categoryStyle(_ category: CommandCategory) -> CommandStyle {
+        switch category {
+        case .window:
             return CommandStyle(
                 symbol: Symbols.resolve("macwindow", fallback: "rectangle"),
                 color: Color(red: 0.30, green: 0.62, blue: 1.0)
             )
-        case "Halves":
+        case .halves:
             return CommandStyle(
                 symbol: Symbols.resolve("rectangle.split.2x1", fallback: "rectangle"),
                 color: Color(red: 0.45, green: 0.50, blue: 0.98)
             )
-        case "Edges":
+        case .edges:
             return edgeStyle("arrow.up.to.line", fallback: "arrow.up")
-        case "Thirds":
+        case .thirds:
             return CommandStyle(
                 symbol: Symbols.resolve("rectangle.split.3x1", fallback: "rectangle.split.2x1"),
                 color: Color(red: 0.25, green: 0.74, blue: 0.52)
             )
-        case "Fourths":
+        case .fourths:
             return CommandStyle(
                 symbol: Symbols.resolve("square.split.2x1", fallback: "rectangle.split.2x1"),
                 color: Color(red: 0.96, green: 0.60, blue: 0.24)
             )
-        case "Quarters":
+        case .quarters:
             return CommandStyle(
                 symbol: Symbols.resolve("square.grid.2x2", fallback: "square.grid.2x2"),
                 color: Color(red: 0.94, green: 0.42, blue: 0.60)
             )
-        case "Sixths":
+        case .sixths:
             return CommandStyle(
                 symbol: Symbols.resolve("square.grid.3x2", fallback: "square.grid.2x2"),
                 color: Color(red: 0.64, green: 0.46, blue: 0.95)
             )
-        case "Displays":
+        case .displays:
             return CommandStyle(
                 symbol: Symbols.resolve("display", fallback: "desktopcomputer"),
                 color: Color(red: 0.20, green: 0.66, blue: 0.94)
             )
-        case "Windows":
+        case .windows:
             return CommandStyle(
                 symbol: Symbols.resolve("macwindow.on.rectangle", fallback: "rectangle.on.rectangle"),
                 color: Color(red: 0.95, green: 0.70, blue: 0.25)
             )
-        case "Spaces":
+        case .spaces:
             return CommandStyle(
                 symbol: Symbols.resolve("square.stack.3d.up", fallback: "square.stack"),
                 color: Color(red: 0.52, green: 0.48, blue: 0.96)
             )
-        case "Custom":
+        case .custom:
             return CommandStyle(
                 symbol: Symbols.resolve("wand.and.stars", fallback: "star"),
                 color: Color(red: 0.96, green: 0.76, blue: 0.30)
-            )
-        default:
-            return CommandStyle(
-                symbol: Symbols.resolve("command", fallback: "rectangle"),
-                color: Color(red: 0.36, green: 0.58, blue: 0.98)
             )
         }
     }
@@ -323,7 +318,7 @@ private struct SearchRowView: View {
     let onTap: () -> Void
 
     var body: some View {
-        let style = CommandStyle.style(for: row.command, categoryTitle: row.category)
+        let style = CommandStyle.style(for: row.command, category: row.category)
         HStack(spacing: 12) {
             CommandIcon(style: style, size: 30)
             Text(row.title)
@@ -331,7 +326,7 @@ private struct SearchRowView: View {
                 .foregroundStyle(Color.white.opacity(isSelected ? 0.98 : 0.86))
                 .lineLimit(1)
             Spacer(minLength: 12)
-            Text(row.category)
+            Text(row.category.title)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Color.white.opacity(isSelected ? 0.68 : 0.40))
         }
@@ -385,7 +380,7 @@ private struct ArgumentLayout: View {
     let send: (VelaEvent) -> Void
 
     var body: some View {
-        let style = CommandStyle.style(for: argument.command, categoryTitle: nil)
+        let style = CommandStyle.style(for: argument.command, category: nil)
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 CommandIcon(style: style, size: 30)

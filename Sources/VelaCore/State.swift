@@ -43,19 +43,24 @@ public struct FocusProbe: Equatable, Sendable {
     public let displays: DisplayLayout
     public let pointer: CGPoint
     public let previousApp: pid_t?
+    /// True when LaunchServices activated Vela to deliver a URL and the probe fell back to the
+    /// previously active external app. A command link then returns focus after acting.
+    public let restoreFocusAfterURL: Bool
 
     public init(
         accessibility: Accessibility,
         frontmost: FrontmostFocus,
         displays: DisplayLayout,
         pointer: CGPoint,
-        previousApp: pid_t?
+        previousApp: pid_t?,
+        restoreFocusAfterURL: Bool = false
     ) {
         self.accessibility = accessibility
         self.frontmost = frontmost
         self.displays = displays
         self.pointer = pointer
         self.previousApp = previousApp
+        self.restoreFocusAfterURL = restoreFocusAfterURL
     }
 }
 
@@ -115,11 +120,19 @@ public struct HUD: Equatable, Sendable {
 
 public struct FrameHistory: Equatable, Sendable {
     public static let limit = 20
+    public static let windowLimit = 64
     private var storage: [WindowKey: [AXFrame]] = [:]
+    private var order: [WindowKey] = []
 
     public init() {}
 
     public mutating func push(_ frame: AXFrame, for window: WindowKey) {
+        if storage[window] == nil {
+            order.append(window)
+            while order.count > Self.windowLimit {
+                storage.removeValue(forKey: order.removeFirst())
+            }
+        }
         var frames = storage[window] ?? []
         frames.append(frame)
         if frames.count > Self.limit {
@@ -135,6 +148,9 @@ public struct FrameHistory: Equatable, Sendable {
     public mutating func pop(for window: WindowKey) -> AXFrame? {
         guard var frames = storage[window], let frame = frames.popLast() else { return nil }
         storage[window] = frames.isEmpty ? nil : frames
+        if frames.isEmpty {
+            order.removeAll { $0 == window }
+        }
         return frame
     }
 

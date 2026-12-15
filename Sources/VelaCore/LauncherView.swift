@@ -39,10 +39,10 @@ public struct OnboardingView: Equatable, Sendable {
 public struct SearchRow: Equatable, Sendable {
     public let command: CommandID
     public let title: String
-    public let category: String
+    public let category: CommandCategory
     public let takesArgument: Bool
 
-    public init(command: CommandID, title: String, category: String, takesArgument: Bool) {
+    public init(command: CommandID, title: String, category: CommandCategory, takesArgument: Bool) {
         self.command = command
         self.title = title
         self.category = category

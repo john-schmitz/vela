@@ -65,14 +65,11 @@ struct ComponentEditorState: Equatable {
 
     static func format(_ value: CGFloat) -> String {
         guard value.isFinite else { return "" }
-        let rounded = value.rounded()
-        if abs(value - rounded) < 0.00005, abs(rounded) < 1e12 {
-            return String(Int(rounded))
+        let double = Double(value)
+        if double == double.rounded(), abs(double) < 1e15 {
+            return String(Int(double))
         }
-        var text = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), Double(value))
-        while text.hasSuffix("0") { text.removeLast() }
-        if text.hasSuffix(".") { text.removeLast() }
-        return text
+        return String(double)
     }
 }
 
@@ -140,6 +137,19 @@ struct CustomCommandEditor: View {
         }
         .padding(24)
         .frame(width: 600)
+        .onChange(of: inputSignature) { _, _ in
+            saveIssues = []
+        }
+    }
+
+    private var inputSignature: String {
+        [
+            idText, titleText, keywordsText,
+            xRow.unit.rawValue, xRow.valueText, xRow.offsetText,
+            yRow.unit.rawValue, yRow.valueText, yRow.offsetText,
+            widthRow.unit.rawValue, widthRow.valueText, widthRow.offsetText,
+            heightRow.unit.rawValue, heightRow.valueText, heightRow.offsetText,
+        ].joined(separator: "\u{1F}")
     }
 
     private func saveLabel(isEnabled: Bool) -> some View {
@@ -299,6 +309,7 @@ struct CustomCommandEditor: View {
     }
 
     private func save(_ draft: CustomCommandDraft) {
+        saveIssues = []
         switch model.saveCustom(draft, replacing: original?.id) {
         case .saved:
             dismiss()
@@ -320,7 +331,18 @@ private struct ComponentRow: View {
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 72, alignment: .trailing)
-            Picker("Unit", selection: $state.unit) {
+            Picker(
+                "Unit",
+                selection: Binding(
+                    get: { state.unit },
+                    set: { newUnit in
+                        guard newUnit != state.unit else { return }
+                        state.unit = newUnit
+                        state.valueText = ""
+                        state.offsetText = "0"
+                    }
+                )
+            ) {
                 ForEach(ComponentEditorState.Unit.allCases) { unit in
                     Text(unit.rawValue).tag(unit)
                 }

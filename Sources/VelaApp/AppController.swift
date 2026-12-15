@@ -28,11 +28,26 @@ struct LaunchOptions: Equatable {
     }
 }
 
+struct ConfigEditResult {
+    let error: ConfigApplyError?
+    let warningNotice: String?
+
+    static func failure(_ error: ConfigApplyError) -> ConfigEditResult {
+        ConfigEditResult(error: error, warningNotice: nil)
+    }
+
+    static func success(warningNotice: String? = nil) -> ConfigEditResult {
+        ConfigEditResult(error: nil, warningNotice: warningNotice)
+    }
+}
+
 /// The single owner of `VelaState`. Every callback turns into an event, and every effect is
 /// interpreted here, synchronously, on the main actor.
 @MainActor
 final class AppController: NSObject {
-    private let options: LaunchOptions
+    private static let elementCacheLimit = 64
+    private static let desktopActivationTimeout: Duration = .milliseconds(450)
+
     private var state: VelaState
     private let clock = ContinuousClock()
     private let probes: FocusProbeService
@@ -41,7 +56,9 @@ final class AppController: NSObject {
     private let hotkeys = CarbonHotkeys()
     private let hud = HUDController()
     private var currentRegistration: HotkeyRegistration?
+    private var pendingActivation: pid_t?
     private var elements: [WindowKey: AXUIElement] = [:]
+    private var elementOrder: [WindowKey] = []
 
     private lazy var panel: LauncherPanelController = LauncherPanelController(
         send: { [weak self] event in self?.send(event) },
@@ -57,7 +74,6 @@ final class AppController: NSObject {
 
     init(arguments: [String] = CommandLine.arguments) {
         let options = LaunchOptions.parse(arguments)
-        self.options = options
         probes = FocusProbeService(previewMode: options.uiTestPreview)
         let existing = store.loadOrCreateDefault()
         state = VelaState(load: existing.load)
@@ -81,6 +97,10 @@ final class AppController: NSObject {
     // MARK: - External input
 
     func hotkeyPressed() {
+        if panel.isVisible && !panel.isKeyWindow {
+            panel.bringToFront()
+            return
+        }
         send(.hotkeyPressed(capture(probes.probeForHotkey())))
     }
 
@@ -104,12 +124,19 @@ final class AppController: NSObject {
 
     private func capture(_ result: ProbeResult) -> FocusProbe {
         if let captured = result.captured {
-            elements[captured.snapshot.window] = captured.element
+            let key = captured.snapshot.window
+            if elements.updateValue(captured.element, forKey: key) == nil {
+                elementOrder.append(key)
+                if elementOrder.count > Self.elementCacheLimit {
+                    let evicted = elementOrder.removeFirst()
+                    elements.removeValue(forKey: evicted)
+                }
+            }
         }
         return result.probe
     }
 
-    private func dispatch(_ event: VelaEvent) {
+    private func dispatch(_ event: VelaEvent, refresh: Bool = true) {
         var queue: [VelaEvent] = [event]
         while !queue.isEmpty {
             let next = queue.removeFirst()
@@ -119,6 +146,8 @@ final class AppController: NSObject {
                 perform(effect, followUps: &followUps)
             }
             queue.append(contentsOf: followUps)
+        }
+        if refresh {
             refreshSettings()
         }
     }
@@ -126,19 +155,44 @@ final class AppController: NSObject {
     private func perform(_ effect: Effect, followUps: inout [VelaEvent]) {
         switch effect {
         case .presentLauncher(let view):
+            pendingActivation = nil
             panel.present(view, warningCount: state.configWarnings.count)
 
         case .dismissLauncher(let refocus):
             panel.dismiss()
             if let refocus {
                 activate(pid: refocus)
+            } else {
+                pendingActivation = nil
             }
 
         case .run(let operation, let id, let refocus):
+            if case .desktopKey(let step) = operation {
+                if let refocus {
+                    activate(pid: refocus)
+                }
+                if let pendingPID = pendingActivation,
+                   NSWorkspace.shared.frontmostApplication?.processIdentifier != pendingPID {
+                    pendingActivation = nil
+                    scheduleDesktopKeyAfterActivation(
+                        step: step,
+                        id: id,
+                        pid: pendingPID,
+                        deadline: clock.now.advanced(by: Self.desktopActivationTimeout)
+                    )
+                } else {
+                    pendingActivation = nil
+                    let outcome = performer.perform(operation, elements: elements)
+                    followUps.append(.operationFinished(OperationResult(id: id, outcome: outcome)))
+                }
+                return
+            }
+            pendingActivation = nil
             let outcome = performer.perform(operation, elements: elements)
             if let refocus {
                 activate(pid: refocus)
             }
+            pendingActivation = nil
             followUps.append(.operationFinished(OperationResult(id: id, outcome: outcome)))
 
         case .showHUD(let spec):
@@ -150,10 +204,33 @@ final class AppController: NSObject {
     }
 
     private func activate(pid: pid_t) {
-        guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return }
-        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
-        if !app.activate(options: [.activateAllWindows]) {
-            _ = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier,
+              let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
+            pendingActivation = nil
+            return
+        }
+        _ = app.activate(options: [.activateAllWindows])
+        pendingActivation = pid
+    }
+
+    /// Activation requests settle on a later run-loop turn. Desktop shortcuts wait briefly for the
+    /// target app to become frontmost so restoring focus cannot undo the Space switch.
+    private func scheduleDesktopKeyAfterActivation(
+        step: Step,
+        id: OperationID,
+        pid: pid_t,
+        deadline: ContinuousClock.Instant
+    ) {
+        let isReady = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid || clock.now >= deadline
+        if isReady {
+            let outcome = performer.perform(.desktopKey(step), elements: elements)
+            dispatch(.operationFinished(OperationResult(id: id, outcome: outcome)))
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.scheduleDesktopKeyAfterActivation(step: step, id: id, pid: pid, deadline: deadline)
+            }
         }
     }
 
@@ -173,42 +250,45 @@ final class AppController: NSObject {
     /// Validates, registers a replacement hotkey while the old one is still live, writes the file
     /// atomically, then commits registration and config. Any failure leaves everything unchanged.
     @discardableResult
-    func applyConfigEdit(_ edit: ConfigEdit) -> ConfigApplyError? {
+    func applyConfigEdit(_ edit: ConfigEdit) -> ConfigEditResult {
         let candidate: Config
         switch ConfigEditing.apply(edit, to: state.config) {
         case .failure(let warnings):
-            return .validation(warnings)
+            return .failure(.validation(warnings))
         case .success(let updated):
             candidate = updated
         }
 
-        var pendingRegistration: HotkeyRegistration?
-        if candidate.hotkey != state.activeHotkey {
-            if let registration = hotkeys.register(candidate.hotkey) {
-                pendingRegistration = registration
-            } else if candidate.hotkey != state.config.hotkey {
-                return .hotkeyUnavailable(candidate.hotkey, "")
+        let hotkeyChange = attemptHotkeyChange(to: candidate)
+        if let error = hotkeyChange.error {
+            return .failure(error)
+        }
+
+        let droppedWarnings = !state.configWarnings.isEmpty
+        if droppedWarnings, let backupError = store.backupBeforeSanitizedWrite() {
+            if let registration = hotkeyChange.registration {
+                hotkeys.unregister(registration)
             }
+            return .failure(backupError)
         }
 
         if let writeError = store.write(candidate) {
-            if let pendingRegistration {
-                hotkeys.unregister(pendingRegistration)
+            if let registration = hotkeyChange.registration {
+                hotkeys.unregister(registration)
             }
-            return writeError
+            return .failure(writeError)
         }
 
-        if let pendingRegistration {
-            let previous = currentRegistration
-            currentRegistration = pendingRegistration
-            dispatch(.hotkeyRegistered(candidate.hotkey))
-            if let previous {
-                hotkeys.unregister(previous)
-            }
-        }
+        commitConfig(candidate, warnings: [], announce: .saved, registration: hotkeyChange.registration)
 
-        dispatch(.configReplaced(candidate, warnings: [], announce: .saved))
-        return nil
+        var notes: [String] = []
+        if droppedWarnings {
+            notes.append("Entries skipped earlier were dropped; the original file is saved as config.json.bak.")
+        }
+        if state.activeHotkey != candidate.hotkey {
+            notes.append("Shortcut \(candidate.hotkey.displayName) is still unavailable; pick another in Settings.")
+        }
+        return .success(warningNotice: notes.isEmpty ? nil : "Config saved. " + notes.joined(separator: " "))
     }
 
     /// Reads and validates the file from disk. Never writes it. Failure keeps the active config
@@ -231,28 +311,49 @@ final class AppController: NSObject {
             return error
         }
 
-        var pendingRegistration: HotkeyRegistration?
-        if candidate.hotkey != state.activeHotkey {
-            if let registration = hotkeys.register(candidate.hotkey) {
-                pendingRegistration = registration
-            } else if candidate.hotkey != state.config.hotkey {
-                let error = ConfigApplyError.hotkeyUnavailable(candidate.hotkey, "")
-                dispatch(.configRejected(error.message))
-                return error
-            }
+        let hotkeyChange = attemptHotkeyChange(to: candidate)
+        if let error = hotkeyChange.error {
+            dispatch(.configRejected(error.message))
+            return error
         }
+        commitConfig(candidate, warnings: decoded.warnings, announce: .reloaded, registration: hotkeyChange.registration)
+        return nil
+    }
 
-        if let pendingRegistration {
-            let previous = currentRegistration
-            currentRegistration = pendingRegistration
-            dispatch(.hotkeyRegistered(candidate.hotkey))
+    /// Registers a candidate chord alongside the current one without committing it. Failure to
+    /// register is fatal only when the candidate asks for a different chord than the stored config;
+    /// an already-stored chord that is still unavailable must not block unrelated edits or reloads.
+    private func attemptHotkeyChange(
+        to candidate: Config
+    ) -> (registration: HotkeyRegistration?, error: ConfigApplyError?) {
+        guard candidate.hotkey != state.activeHotkey else { return (nil, nil) }
+        if let registration = hotkeys.register(candidate.hotkey) {
+            return (registration, nil)
+        }
+        guard candidate.hotkey != state.config.hotkey else { return (nil, nil) }
+        return (nil, .hotkeyUnavailable(candidate.hotkey, ""))
+    }
+
+    /// Publishes config and active hotkey together before the old registration is removed, so no
+    /// observer sees the new config paired with the old shortcut.
+    private func commitConfig(
+        _ candidate: Config,
+        warnings: [ConfigWarning],
+        announce: ConfigAnnouncement,
+        registration: HotkeyRegistration?
+    ) {
+        let previous = currentRegistration
+        if let registration {
+            currentRegistration = registration
+        }
+        dispatch(.configReplaced(candidate, warnings: warnings, announce: announce), refresh: false)
+        if registration != nil {
+            dispatch(.hotkeyRegistered(candidate.hotkey), refresh: false)
             if let previous {
                 hotkeys.unregister(previous)
             }
         }
-
-        dispatch(.configReplaced(candidate, warnings: decoded.warnings, announce: .reloaded))
-        return nil
+        refreshSettings()
     }
 
     // MARK: - Settings, menu bar, and shell actions
@@ -278,6 +379,18 @@ final class AppController: NSObject {
     func showSettings() {
         refreshSettings()
         settingsWindow.show()
+    }
+
+    /// Settings is the only regular Vela window. Closing it must not leave the accessory app active
+    /// with nothing on screen, or the next hotkey would have no external target to capture.
+    func settingsWindowWillClose() {
+        if state.launcher != nil {
+            panel.bringToFront()
+            return
+        }
+        if !probes.activateLastExternalApp() {
+            NSApp.hide(nil)
+        }
     }
 
     func openAccessibilitySettings() {

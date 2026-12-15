@@ -49,6 +49,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
         configurePanel()
     }
 
+    var isVisible: Bool { panel.isVisible }
+    var isKeyWindow: Bool { panel.isKeyWindow }
+
     func present(_ view: LauncherView, warningCount: Int) {
         let wasVisible = panel.isVisible
         let root = LauncherPanelView(
@@ -71,12 +74,23 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
         positionPanel(for: view.display)
 
-        if !wasVisible {
+        if !wasVisible || !panel.isKeyWindow {
             installKeyMonitor()
             NSApp.activate(ignoringOtherApps: true)
             panel.makeKeyAndOrderFront(nil)
             focusTextField()
         }
+    }
+
+    /// Raises a panel that stayed visible while another app was active, such as onboarding while
+    /// System Settings is frontmost. Search and argument sessions dismiss on resign-key and never
+    /// reach this state.
+    func bringToFront() {
+        guard panel.isVisible else { return }
+        installKeyMonitor()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        focusTextField()
     }
 
     func dismiss() {
@@ -162,6 +176,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
     private func intercept(_ event: NSEvent) -> NSEvent? {
         guard panel.isVisible, panel.isKeyWindow else { return event }
+        if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() {
+            return event
+        }
         let blocked = event.modifierFlags.intersection([.command, .control, .option])
         guard blocked.isEmpty else { return event }
 

@@ -171,7 +171,7 @@ enum SearchResults {
         SearchRow(
             command: command.id,
             title: command.title,
-            category: command.category.title,
+            category: command.category,
             takesArgument: command.takesArgument
         )
     }

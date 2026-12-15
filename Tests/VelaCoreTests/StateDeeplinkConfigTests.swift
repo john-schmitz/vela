@@ -356,6 +356,82 @@ struct StateDeeplinkConfigTests {
         #expect(driver.state.launcher == nil)
     }
 
+    @Test func warmPlainOpenDeeplinkRestoresFocusOnRunAndOnFailures() throws {
+        let target = Fixture.target()
+        let probe = FocusProbe(
+            accessibility: .granted,
+            frontmost: .window(target),
+            displays: Fixture.layout,
+            pointer: CGPoint(x: 700, y: 500),
+            previousApp: 501,
+            restoreFocusAfterURL: true
+        )
+
+        var runner = LauncherDriver()
+        let run = runner.send(.urlOpened(Fixture.url("vela://run?command=left-half"), probe: probe))
+        let expected = WindowOperation.setFrame(target.window, AXFrame(x: 0, y: 25, width: 756, height: 932))
+        #expect(run == [.run(expected, id: OperationID(1), refocus: 501)])
+        #expect(run.first != .dismissLauncher(refocus: 501))
+
+        var badLink = LauncherDriver()
+        let bad = badLink.send(.urlOpened(Fixture.url("vela://bogus"), probe: probe))
+        #expect(bad == [
+            .dismissLauncher(refocus: 501),
+            .showHUD(HUD(
+                text: "Unknown Vela link 'vela://bogus'. Try vela://launcher, vela://run, vela://resize, or vela://move.",
+                tone: .error,
+                display: DisplayID(1)
+            ))
+        ])
+
+        var failing = LauncherDriver()
+        let early = failing.send(.urlOpened(Fixture.url("vela://run?command=restore"), probe: probe))
+        #expect(early == [
+            .dismissLauncher(refocus: 501),
+            .showHUD(HUD(text: "Nothing to restore for this window.", tone: .error, display: DisplayID(1)))
+        ])
+
+        var deniedDriver = LauncherDriver()
+        let denied = FocusProbe(
+            accessibility: .denied,
+            frontmost: .selfApp,
+            displays: Fixture.layout,
+            pointer: CGPoint(x: 700, y: 500),
+            previousApp: 501,
+            restoreFocusAfterURL: true
+        )
+        let deniedEffects = deniedDriver.send(.urlOpened(Fixture.url("vela://run?command=left-half"), probe: denied))
+        #expect(deniedEffects == [
+            .dismissLauncher(refocus: 501),
+            .showHUD(HUD(
+                text: "Accessibility permission is required. Open System Settings › Privacy & Security › Accessibility and turn on Vela.",
+                tone: .error,
+                display: DisplayID(1)
+            ))
+        ])
+
+        var backgroundDriver = LauncherDriver()
+        let background = backgroundDriver.send(.urlOpened(Fixture.url("vela://run?command=restore"), probe: Fixture.probe()))
+        #expect(background == [.showHUD(HUD(text: "Nothing to restore for this window.", tone: .error, display: DisplayID(1)))])
+    }
+
+    @Test func warmPlainOpenDesktopCommandRestoresFocusBeforePostingKeys() {
+        let probe = FocusProbe(
+            accessibility: .granted,
+            frontmost: .noWindow(pid: 501),
+            displays: Fixture.layout,
+            pointer: CGPoint(x: 700, y: 500),
+            previousApp: 501,
+            restoreFocusAfterURL: true
+        )
+        var driver = LauncherDriver()
+        let effects = driver.send(.urlOpened(Fixture.url("vela://run?command=next-desktop"), probe: probe))
+        #expect(effects == [
+            .dismissLauncher(refocus: 501),
+            .run(.desktopKey(.next), id: OperationID(1), refocus: nil)
+        ])
+    }
+
     @Test func deeplinkWithoutSessionReportsAbsenceByProbeState() {
         let cases: [(FocusProbe, String)] = [
             (

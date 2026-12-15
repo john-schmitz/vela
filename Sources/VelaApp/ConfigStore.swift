@@ -50,6 +50,21 @@ final class ConfigStore {
         try? Data(contentsOf: fileURL)
     }
 
+    /// Preserves the untouched file before a Settings save rewrites content that decoding skipped
+    /// or ignored. Returns nil on success (or when there is no file to back up).
+    func backupBeforeSanitizedWrite() -> ConfigApplyError? {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
+        let backupURL = directoryURL.appendingPathComponent("config.json.bak", isDirectory: false)
+        do {
+            let data = try Data(contentsOf: fileURL)
+            try data.write(to: backupURL, options: .atomic)
+            return nil
+        } catch {
+            return .writeFailed("Couldn't back up config.json before saving: \(error.localizedDescription)")
+        }
+    }
+
     /// Atomically writes the encoded config. Returns nil on success or the error to surface.
     func write(_ config: Config) -> ConfigApplyError? {
         let data = ConfigCodec.encode(config)

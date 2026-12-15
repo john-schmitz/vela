@@ -169,12 +169,12 @@ struct SearchTests {
 
         let firstRow = try #require(search.sections.first?.rows.first)
         #expect(firstRow.title == "Toggle Fullscreen")
-        #expect(firstRow.category == "Window")
+        #expect(firstRow.category == .window)
         #expect(firstRow.takesArgument == false)
 
         let resizeRow = try #require(search.sections.flatMap(\.rows).first { $0.command == .resizeWindow })
         #expect(resizeRow.title == "Resize Window…")
-        #expect(resizeRow.category == "Window")
+        #expect(resizeRow.category == .window)
         #expect(resizeRow.takesArgument == true)
     }
 

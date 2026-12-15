@@ -216,8 +216,9 @@ Limits and validation:
 - Keywords are optional. Each is at most 32 characters, and a command accepts up to 8 keywords.
 - Fractions are between 0 and 1. Pixel values and offsets are finite and within ±1,000,000. Width and height must resolve to a positive size.
 - An invalid custom command is skipped with a warning that points to the field. Other commands still load. A file that is not a JSON object leaves your last good configuration active and shows an error.
+- If `config.json` has warnings when you save from Settings, Vela copies the untouched file to `config.json.bak` before rewriting it. Settings shows an orange notice so you can recover skipped entries from the backup.
 
-Saved edits are written atomically. A shortcut that another app already owns is rejected before anything changes.
+Saved edits are written atomically. A shortcut that another app already owns is rejected before anything changes. If the configured shortcut failed to register at startup, unrelated edits and reloads still apply and Settings keeps showing that the shortcut is not active.
 
 ## Settings
 
@@ -296,6 +297,8 @@ make clean    # remove build products and dist/
 `make smoke` quits any running preview instance when it finishes and refuses to run if Vela is already open. It needs a graphical session and Screen Recording permission for `screencapture`.
 
 This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
+
+The local toolchain and the system linker make the release link step print `warning: input verification failed` notes for object files. The build still completes, `make smoke` launches the bundle and checks its windows, and debug builds have no warnings. Reinstalling the system Command Line Tools removes the notes.
 
 The package has two targets:
 

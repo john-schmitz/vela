@@ -159,9 +159,11 @@ struct StateFlowTests {
         #expect(driver.state.launcher != nil)
     }
 
-    @Test func onboardingRecheckTrueClosesAndAnnouncesConfiguredHotkey() {
-        var driver = LauncherDriver(state: VelaState(load: ConfigLoad(config: Config(hotkey: .controlOptionSpace), warnings: [])))
+    @Test func onboardingRecheckTrueAnnouncesTheActiveHotkeyAndFlagsAMissingOne() {
         let probe = FocusProbe(accessibility: .denied, frontmost: .noWindow(pid: 42), displays: Fixture.layout, pointer: CGPoint(x: 700, y: 500), previousApp: 42)
+
+        var driver = LauncherDriver(state: VelaState(load: ConfigLoad(config: Config(hotkey: .controlOptionSpace), warnings: [])))
+        _ = driver.send(.hotkeyRegistered(.controlOptionSpace))
         _ = driver.send(.hotkeyPressed(probe))
         let effects = driver.send(.accessibilityRechecked(granted: true))
         #expect(effects == [
@@ -171,9 +173,22 @@ struct StateFlowTests {
         #expect(driver.state.launcher == nil)
 
         var defaultDriver = LauncherDriver()
+        _ = defaultDriver.send(.hotkeyRegistered(.optionSpace))
         _ = defaultDriver.send(.hotkeyPressed(probe))
         let defaultEffects = defaultDriver.send(.accessibilityRechecked(granted: true))
         #expect(defaultEffects.last == .showHUD(HUD(text: "Accessibility is on. Press ⌥Space to launch.", tone: .success, display: DisplayID(1))))
+
+        var unavailable = LauncherDriver(state: VelaState(load: ConfigLoad(config: Config(hotkey: .controlOptionSpace), warnings: [])))
+        _ = unavailable.send(.hotkeyPressed(probe))
+        let unavailableEffects = unavailable.send(.accessibilityRechecked(granted: true))
+        #expect(unavailableEffects == [
+            .dismissLauncher(refocus: 42),
+            .showHUD(HUD(
+                text: "Accessibility is on. ⌃⌥Space isn't active. Pick another shortcut in Settings.",
+                tone: .info,
+                display: DisplayID(1)
+            ))
+        ])
     }
 
     @Test func onboardingIgnoresLostFocusAndRecheckOutsideOnboardingIsIgnored() throws {

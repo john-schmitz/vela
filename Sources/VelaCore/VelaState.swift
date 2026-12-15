@@ -233,7 +233,11 @@ public struct VelaState: Sendable {
         switch DeeplinkParser.parse(url) {
         case .failure(let error):
             let display = probe.displays.display(at: probe.pointer)?.id
-            return [.showHUD(HUD(text: error.message, tone: .error, display: display))]
+            let hud = HUD(text: error.message, tone: .error, display: display)
+            if probe.restoreFocusAfterURL, let refocus = probe.previousApp {
+                return [.dismissLauncher(refocus: refocus), .showHUD(hud)]
+            }
+            return [.showHUD(hud)]
 
         case .success(.launcher(let query)):
             if let session = launcher {
@@ -264,6 +268,7 @@ public struct VelaState: Sendable {
                     absence = .noWindow
                 }
             }
+            let deeplinkRefocus = launcher == nil && probe.restoreFocusAfterURL ? probe.previousApp : nil
             return invoke(
                 commandID: command,
                 rawArgument: argument,
@@ -273,7 +278,8 @@ public struct VelaState: Sendable {
                 session: launcher,
                 layout: probe.displays,
                 pointer: probe.pointer,
-                now: now
+                now: now,
+                deeplinkRefocus: deeplinkRefocus
             )
         }
     }
@@ -425,11 +431,21 @@ public struct VelaState: Sendable {
         guard var session = launcher, case .onboarding(var state) = session.mode else { return [] }
         if granted {
             launcher = nil
-            let text = "Accessibility is on. Press \(config.hotkey.displayName) to launch."
-            return [
-                .dismissLauncher(refocus: session.previousApp),
-                .showHUD(HUD(text: text, tone: .success, display: session.display))
-            ]
+            let hud: HUD
+            if let active = activeHotkey {
+                hud = HUD(
+                    text: "Accessibility is on. Press \(active.displayName) to launch.",
+                    tone: .success,
+                    display: session.display
+                )
+            } else {
+                hud = HUD(
+                    text: "Accessibility is on. \(config.hotkey.displayName) isn't active. Pick another shortcut in Settings.",
+                    tone: .info,
+                    display: session.display
+                )
+            }
+            return [.dismissLauncher(refocus: session.previousApp), .showHUD(hud)]
         }
         state.recheckWhileDenied = true
         session.mode = .onboarding(state)
@@ -557,7 +573,8 @@ public struct VelaState: Sendable {
         session: LauncherSession?,
         layout: DisplayLayout,
         pointer: CGPoint,
-        now: ContinuousClock.Instant
+        now: ContinuousClock.Instant,
+        deeplinkRefocus: pid_t? = nil
     ) -> [Effect] {
         let displayForHUD = hudDisplay(for: target, session: session, layout: layout, pointer: pointer)
 
@@ -568,7 +585,8 @@ public struct VelaState: Sendable {
                 session: session,
                 origin: origin,
                 layout: layout,
-                pointer: pointer
+                pointer: pointer,
+                deeplinkRefocus: deeplinkRefocus
             )
         }
 
@@ -589,7 +607,8 @@ public struct VelaState: Sendable {
                     session: session,
                     origin: origin,
                     layout: layout,
-                    pointer: pointer
+                    pointer: pointer,
+                    deeplinkRefocus: deeplinkRefocus
                 )
             }
             switch ArgumentParser.parse(text, as: kind) {
@@ -602,7 +621,8 @@ public struct VelaState: Sendable {
                     session: session,
                     origin: origin,
                     layout: layout,
-                    pointer: pointer
+                    pointer: pointer,
+                    deeplinkRefocus: deeplinkRefocus
                 )
             }
         default:
@@ -613,7 +633,8 @@ public struct VelaState: Sendable {
                     session: session,
                     origin: origin,
                     layout: layout,
-                    pointer: pointer
+                    pointer: pointer,
+                    deeplinkRefocus: deeplinkRefocus
                 )
             }
         }
@@ -627,7 +648,8 @@ public struct VelaState: Sendable {
                 hudDisplay: displayForHUD,
                 target: target,
                 origin: origin,
-                session: session
+                session: session,
+                deeplinkRefocus: deeplinkRefocus
             )
         }
 
@@ -638,7 +660,8 @@ public struct VelaState: Sendable {
                 session: session,
                 origin: origin,
                 layout: layout,
-                pointer: pointer
+                pointer: pointer,
+                deeplinkRefocus: deeplinkRefocus
             )
         }
 
@@ -663,7 +686,8 @@ public struct VelaState: Sendable {
                 session: session,
                 origin: origin,
                 layout: layout,
-                pointer: pointer
+                pointer: pointer,
+                deeplinkRefocus: deeplinkRefocus
             )
         case .notice(let message):
             return noticeEarly(
@@ -672,7 +696,8 @@ public struct VelaState: Sendable {
                 session: session,
                 origin: origin,
                 layout: layout,
-                pointer: pointer
+                pointer: pointer,
+                deeplinkRefocus: deeplinkRefocus
             )
         case .success(let operation, let commit):
             return emitSuccess(
@@ -682,7 +707,8 @@ public struct VelaState: Sendable {
                 hudDisplay: displayForHUD,
                 target: target,
                 origin: origin,
-                session: session
+                session: session,
+                deeplinkRefocus: deeplinkRefocus
             )
         }
     }
@@ -819,7 +845,8 @@ public struct VelaState: Sendable {
         hudDisplay: DisplayID?,
         target: TargetSnapshot?,
         origin: InvocationOrigin,
-        session: LauncherSession?
+        session: LauncherSession?,
+        deeplinkRefocus: pid_t? = nil
     ) -> [Effect] {
         let launcherWasOpen = session != nil
         if launcherWasOpen { launcher = nil }
@@ -840,6 +867,12 @@ public struct VelaState: Sendable {
                     .run(operation, id: id, refocus: nil)
                 ]
             }
+            if let deeplinkRefocus {
+                return [
+                    .dismissLauncher(refocus: deeplinkRefocus),
+                    .run(operation, id: id, refocus: nil)
+                ]
+            }
             return [.run(operation, id: id, refocus: nil)]
         }
         if launcherWasOpen {
@@ -848,7 +881,7 @@ public struct VelaState: Sendable {
                 .run(operation, id: id, refocus: target?.window.pid)
             ]
         }
-        return [.run(operation, id: id, refocus: nil)]
+        return [.run(operation, id: id, refocus: deeplinkRefocus)]
     }
 
     private mutating func earlyFailure(
@@ -857,7 +890,8 @@ public struct VelaState: Sendable {
         session: LauncherSession?,
         origin: InvocationOrigin,
         layout: DisplayLayout,
-        pointer: CGPoint
+        pointer: CGPoint,
+        deeplinkRefocus: pid_t? = nil
     ) -> [Effect] {
         let display = hudDisplay(for: target, session: session, layout: layout, pointer: pointer)
         let hud = HUD(text: message, tone: .error, display: display)
@@ -866,6 +900,9 @@ public struct VelaState: Sendable {
             launcher = nil
             return [.dismissLauncher(refocus: session?.previousApp), .showHUD(hud)]
         case .deeplink:
+            if let deeplinkRefocus {
+                return [.dismissLauncher(refocus: deeplinkRefocus), .showHUD(hud)]
+            }
             return [.showHUD(hud)]
         }
     }
@@ -876,7 +913,8 @@ public struct VelaState: Sendable {
         session: LauncherSession?,
         origin: InvocationOrigin,
         layout: DisplayLayout,
-        pointer: CGPoint
+        pointer: CGPoint,
+        deeplinkRefocus: pid_t? = nil
     ) -> [Effect] {
         let display = hudDisplay(for: target, session: session, layout: layout, pointer: pointer)
         let hud = HUD(text: message, tone: .info, display: display)
@@ -885,6 +923,9 @@ public struct VelaState: Sendable {
             launcher = nil
             return [.dismissLauncher(refocus: session?.previousApp ?? target.window.pid), .showHUD(hud)]
         case .deeplink:
+            if let deeplinkRefocus {
+                return [.dismissLauncher(refocus: deeplinkRefocus), .showHUD(hud)]
+            }
             return [.showHUD(hud)]
         }
     }

@@ -15,18 +15,15 @@ struct ProbeResult {
 
 /// Samples focus, displays, and the pointer before Vela takes focus. Never captures Vela's own process.
 ///
-/// LaunchServices activates a running Vela before it delivers a `vela://` URL, so at URL time the
-/// frontmost application is often Vela itself. The service remembers the last external application
-/// that was active: when Vela was just activated for a URL, or is active without any window of its
-/// own on screen, the probe targets that external application. A visible Vela window (the launcher
-/// or Settings) keeps the strict "Vela was frontmost" answer, and hotkey probes never use the fallback.
+/// Vela can be active without a visible window: LaunchServices activates it before delivering a
+/// `vela://` URL, and closing Settings can briefly leave it frontmost with nothing on screen. In that
+/// state the service targets the last external application that was active. A visible Vela window
+/// (the launcher, onboarding, or Settings) keeps the strict "Vela was frontmost" answer, so Vela never
+/// silently acts on a background app while its own window is in front.
 @MainActor
 final class FocusProbeService {
     private let previewMode: Bool
-    private let clock = ContinuousClock()
     private var lastExternalPID: pid_t?
-    private var selfActivatedAt: ContinuousClock.Instant?
-    private static let urlActivationWindow: Duration = .milliseconds(800)
 
     init(previewMode: Bool) {
         self.previewMode = previewMode
@@ -43,24 +40,9 @@ final class FocusProbeService {
                 return
             }
             let pid = app.processIdentifier
-            let activatedAt = ContinuousClock.now
+            guard pid != selfPID else { return }
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if pid == selfPID {
-                    self.selfActivatedAt = activatedAt
-                } else {
-                    self.lastExternalPID = pid
-                }
-            }
-        }
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            let activatedAt = ContinuousClock.now
-            MainActor.assumeIsolated {
-                self?.selfActivatedAt = activatedAt
+                self?.lastExternalPID = pid
             }
         }
     }
@@ -70,11 +52,11 @@ final class FocusProbeService {
     }
 
     func probeForHotkey() -> ProbeResult {
-        probe(allowPreviousAppFallback: false)
+        probe()
     }
 
     func probeForURL() -> ProbeResult {
-        probe(allowPreviousAppFallback: true)
+        probe()
     }
 
     func openAccessibilitySettings() {
@@ -84,7 +66,16 @@ final class FocusProbeService {
         NSWorkspace.shared.open(url)
     }
 
-    private func probe(allowPreviousAppFallback: Bool) -> ProbeResult {
+    @discardableResult
+    func activateLastExternalApp() -> Bool {
+        guard let pid = lastExternalPID,
+              pid != ProcessInfo.processInfo.processIdentifier,
+              let app = NSRunningApplication(processIdentifier: pid),
+              !app.isTerminated else { return false }
+        return app.activate(options: [.activateAllWindows])
+    }
+
+    private func probe() -> ProbeResult {
         let layout = ScreenGeometry.displayLayout()
         let pointer = ScreenGeometry.pointerAX()
         let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -94,6 +85,9 @@ final class FocusProbeService {
             return previewProbe(layout: layout, pointer: pointer)
         }
 
+        let fallbackPID = externalFallbackTarget(frontmost: frontmostPID, selfPID: selfPID)
+        let restoreAfterActivation = fallbackPID != nil
+
         guard isTrusted else {
             if frontmostPID == selfPID {
                 let probe = FocusProbe(
@@ -101,7 +95,8 @@ final class FocusProbeService {
                     frontmost: .selfApp,
                     displays: layout,
                     pointer: pointer,
-                    previousApp: nil
+                    previousApp: fallbackPID,
+                    restoreFocusAfterURL: restoreAfterActivation
                 )
                 return ProbeResult(probe: probe, captured: nil)
             }
@@ -116,8 +111,10 @@ final class FocusProbeService {
         }
 
         let targetPID: pid_t?
-        if frontmostPID == selfPID || frontmostPID == nil {
-            targetPID = allowPreviousAppFallback ? previousExternalAppForURL() : nil
+        if let fallbackPID {
+            targetPID = fallbackPID
+        } else if frontmostPID == selfPID || frontmostPID == nil {
+            targetPID = nil
         } else {
             targetPID = frontmostPID
         }
@@ -139,7 +136,8 @@ final class FocusProbeService {
                 frontmost: .window(captured.snapshot),
                 displays: layout,
                 pointer: pointer,
-                previousApp: targetPID
+                previousApp: targetPID,
+                restoreFocusAfterURL: restoreAfterActivation
             )
             return ProbeResult(probe: probe, captured: captured)
         }
@@ -149,25 +147,23 @@ final class FocusProbeService {
             frontmost: .noWindow(pid: targetPID),
             displays: layout,
             pointer: pointer,
-            previousApp: targetPID
+            previousApp: targetPID,
+            restoreFocusAfterURL: restoreAfterActivation
         )
         return ProbeResult(probe: probe, captured: nil)
     }
 
-    /// The application that was active before LaunchServices activated Vela for a URL.
-    private func previousExternalAppForURL() -> pid_t? {
-        guard let pid = lastExternalPID else { return nil }
-        guard pid != ProcessInfo.processInfo.processIdentifier,
-              let app = NSRunningApplication(processIdentifier: pid),
-              !app.isTerminated else { return nil }
-        if let activatedAt = selfActivatedAt {
-            let elapsed = activatedAt.duration(to: clock.now)
-            if elapsed >= .zero, elapsed <= Self.urlActivationWindow {
-                return pid
-            }
-        }
+    /// The external app to fall back to when Vela is active with no window of its own on screen.
+    private func externalFallbackTarget(frontmost: pid_t?, selfPID: pid_t) -> pid_t? {
         let hasVisibleVelaWindow = NSApp.windows.contains { $0.isVisible && $0.canBecomeKey }
-        return hasVisibleVelaWindow ? nil : pid
+        guard let pid = FocusFallbackPolicy.fallbackPID(
+            frontmost: frontmost,
+            selfPID: selfPID,
+            lastExternal: lastExternalPID,
+            hasVisibleOwnWindow: hasVisibleVelaWindow
+        ) else { return nil }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return nil }
+        return pid
     }
 
     /// `--ui-test` only: pretend a window on the main display is focused so the search UI renders

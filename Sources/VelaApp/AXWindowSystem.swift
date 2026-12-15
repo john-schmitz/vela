@@ -102,8 +102,22 @@ enum AXWindowSystem {
         return AXFrame(x: point.x, y: point.y, width: size.width, height: size.height)
     }
 
-    static func readFullScreen(_ window: AXUIElement) -> Bool? {
-        copyBool(window, fullScreenAttribute)
+    enum FullScreenRead {
+        case supported(Bool)
+        case unsupported
+        case failed(AXError)
+    }
+
+    static func readFullScreen(_ window: AXUIElement) -> FullScreenRead {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(window, fullScreenAttribute, &value)
+        guard error == .success else { return .failed(error) }
+        guard let value,
+              CFGetTypeID(value) == CFBooleanGetTypeID(),
+              let number = value as? NSNumber else {
+            return .unsupported
+        }
+        return .supported(number.boolValue)
     }
 
     static func writeFullScreen(_ isFullScreen: Bool, to window: AXUIElement) -> AXError {
@@ -161,32 +175,73 @@ final class WindowPerformer {
 
     private func setFrame(_ frame: AXFrame, on window: AXUIElement) -> OperationOutcome {
         AXUIElementSetMessagingTimeout(window, AXWindowSystem.messagingTimeout)
-        var point = CGPoint(x: frame.x, y: frame.y)
-        var size = CGSize(width: frame.width, height: frame.height)
-        guard let positionValue = AXValueCreate(.cgPoint, &point),
-              let sizeValue = AXValueCreate(.cgSize, &size) else {
+        guard let positionValue = positionValue(for: frame), let sizeValue = sizeValue(for: frame) else {
             return .failed("Couldn't move this window (the frame couldn't be encoded).")
         }
+        let original = AXWindowSystem.frame(of: window)
+        let writes: [(attribute: CFString, value: AXValue, action: String)] = [
+            (kAXPositionAttribute as CFString, positionValue, "move this window"),
+            (kAXSizeAttribute as CFString, sizeValue, "resize this window"),
+            (kAXPositionAttribute as CFString, positionValue, "move this window"),
+        ]
 
-        var error = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-        if error != .success { return .failed(AXWindowSystem.failure("move this window", error)) }
-        error = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
-        if error != .success { return .failed(AXWindowSystem.failure("resize this window", error)) }
-        error = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-        if error != .success { return .failed(AXWindowSystem.failure("move this window", error)) }
+        for (index, write) in writes.enumerated() {
+            let error = AXUIElementSetAttributeValue(window, write.attribute, write.value)
+            guard error != .success else { continue }
+            if index > 0, let original {
+                restoreFrame(original, on: window)
+            }
+            return .failed(AXWindowSystem.failure(write.action, error))
+        }
         return .succeeded(.applied)
+    }
+
+    private func positionValue(for frame: AXFrame) -> AXValue? {
+        var point = CGPoint(x: frame.x, y: frame.y)
+        return AXValueCreate(.cgPoint, &point)
+    }
+
+    private func sizeValue(for frame: AXFrame) -> AXValue? {
+        var size = CGSize(width: frame.width, height: frame.height)
+        return AXValueCreate(.cgSize, &size)
+    }
+
+    /// Best-effort undo when a later write fails after an earlier position or size write landed.
+    private func restoreFrame(_ frame: AXFrame, on window: AXUIElement) {
+        guard let positionValue = positionValue(for: frame), let sizeValue = sizeValue(for: frame) else {
+            return
+        }
+        _ = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
+        _ = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        _ = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
     }
 
     private func toggleFullScreen(of window: AXUIElement) -> OperationOutcome {
         AXUIElementSetMessagingTimeout(window, AXWindowSystem.messagingTimeout)
-        guard let isFullScreen = AXWindowSystem.readFullScreen(window) else {
+        let isFullScreen: Bool
+        switch AXWindowSystem.readFullScreen(window) {
+        case .supported(let value):
+            isFullScreen = value
+        case .unsupported:
             return .failed("This window doesn't support full screen.")
+        case .failed(let error):
+            if isUnsupported(error) {
+                return .failed("This window doesn't support full screen.")
+            }
+            return .failed(AXWindowSystem.failure("toggle full screen for this window", error))
         }
         let error = AXWindowSystem.writeFullScreen(!isFullScreen, to: window)
         guard error == .success else {
-            return .failed("Couldn't toggle full screen for this window.")
+            if isUnsupported(error) {
+                return .failed("This window doesn't support full screen.")
+            }
+            return .failed(AXWindowSystem.failure("toggle full screen for this window", error))
         }
         return .succeeded(.applied)
+    }
+
+    private func isUnsupported(_ error: AXError) -> Bool {
+        error == .attributeUnsupported || error == .notImplemented || error == .illegalArgument
     }
 
     private func cycleAppWindow(_ key: WindowKey, step: Step, element: AXUIElement) -> OperationOutcome {
@@ -243,6 +298,7 @@ final class WindowPerformer {
             let appElement = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(appElement, AXWindowSystem.messagingTimeout)
             guard let windows = AXWindowSystem.copyElements(appElement, kAXWindowsAttribute) else {
+                sawFailure = true
                 continue
             }
             for window in windows {

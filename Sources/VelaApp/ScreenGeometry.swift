@@ -44,16 +44,6 @@ enum ScreenGeometry {
         return NSScreen.screens.first { self.displayID(for: $0) == display }
     }
 
-    static func screenContaining(_ frame: AXFrame) -> NSScreen? {
-        let cocoa = CGRect(
-            x: frame.x,
-            y: primaryHeight - frame.maxY,
-            width: frame.width,
-            height: frame.height
-        )
-        return NSScreen.screens.first { $0.frame.intersects(cocoa) }
-    }
-
     static func screenForPointer() -> NSScreen? {
         let point = NSEvent.mouseLocation
         return NSScreen.screens.first { $0.frame.contains(point) }

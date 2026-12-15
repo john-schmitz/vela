@@ -3,7 +3,6 @@ import Carbon
 import VelaCore
 
 struct HotkeyRegistration {
-    let preset: HotkeyPreset
     fileprivate let hotKeyRef: EventHotKeyRef
     fileprivate let identifier: UInt32
 }
@@ -15,9 +14,8 @@ struct HotkeyRegistration {
 final class CarbonHotkeys {
     private var eventHandler: EventHandlerRef?
     private var onPress: (@MainActor () -> Void)?
+    private var activeIdentifiers: Set<UInt32> = []
     private var nextIdentifier: UInt32 = 0
-
-    private static let signature: OSType = fourCharCode("VELA")
 
     func install(onPress: @escaping @MainActor () -> Void) {
         self.onPress = onPress
@@ -54,7 +52,7 @@ final class CarbonHotkeys {
         let identifier = nextIdentifier
         let chord = Self.chord(for: preset)
         var ref: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: Self.signature, id: identifier)
+        let hotKeyID = EventHotKeyID(signature: velaHotkeySignature, id: identifier)
         let status = RegisterEventHotKey(
             chord.keyCode,
             chord.modifiers,
@@ -64,14 +62,17 @@ final class CarbonHotkeys {
             &ref
         )
         guard status == noErr, let ref else { return nil }
-        return HotkeyRegistration(preset: preset, hotKeyRef: ref, identifier: identifier)
+        activeIdentifiers.insert(identifier)
+        return HotkeyRegistration(hotKeyRef: ref, identifier: identifier)
     }
 
     func unregister(_ registration: HotkeyRegistration) {
+        activeIdentifiers.remove(registration.identifier)
         UnregisterEventHotKey(registration.hotKeyRef)
     }
 
-    fileprivate func handlePress() {
+    fileprivate func handlePress(identifier: UInt32) {
+        guard activeIdentifiers.contains(identifier) else { return }
         onPress?()
     }
 
@@ -94,11 +95,9 @@ final class CarbonHotkeys {
             return (space, option | command)
         }
     }
-
-    private static func fourCharCode(_ value: String) -> OSType {
-        value.utf8.reduce(0) { ($0 << 8) | OSType($1) }
-    }
 }
+
+private let velaHotkeySignature: OSType = 0x5645_4C41
 
 private let carbonHotkeyHandler: EventHandlerUPP = { _, event, userData in
     guard let event, let userData else { return OSStatus(eventNotHandledErr) }
@@ -112,10 +111,10 @@ private let carbonHotkeyHandler: EventHandlerUPP = { _, event, userData in
         nil,
         &hotKeyID
     )
-    guard status == noErr else { return status }
+    guard status == noErr, hotKeyID.signature == velaHotkeySignature else { return status }
     let hotkeys = Unmanaged<CarbonHotkeys>.fromOpaque(userData).takeUnretainedValue()
     MainActor.assumeIsolated {
-        hotkeys.handlePress()
+        hotkeys.handlePress(identifier: hotKeyID.id)
     }
     return noErr
 }

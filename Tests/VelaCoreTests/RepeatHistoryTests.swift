@@ -38,6 +38,21 @@ struct RepeatHistoryTests {
         #expect(history.last(for: otherKey) == frames[0])
     }
 
+    @Test func frameHistoryEvictsOldestWindowKeysBeyondLimit() {
+        var history = FrameHistory()
+        let keys = (0..<70).map { index in
+            WindowKey(pid: pid_t(100 + index), token: .windowID(UInt32(index + 1)))
+        }
+        for (index, key) in keys.enumerated() {
+            history.push(AXFrame(x: CGFloat(index), y: 0, width: 100, height: 100), for: key)
+        }
+        #expect(FrameHistory.windowLimit == 64)
+        #expect(history.frames(for: keys[0]).isEmpty)
+        #expect(history.frames(for: keys[5]).isEmpty)
+        #expect(history.frames(for: keys[6]).count == 1)
+        #expect(history.last(for: keys[69]) != nil)
+    }
+
     @Test func repeatPolicyConstantsMatchContract() {
         #expect(RepeatPolicy.interval == .seconds(2))
         #expect(RepeatPolicy.frameTolerance == 2)

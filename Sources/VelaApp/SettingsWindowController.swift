@@ -35,7 +35,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var snapshot: SettingsSnapshot
     @Published var notice: SettingsNotice?
 
-    private let applyEditHandler: @MainActor (ConfigEdit) -> ConfigApplyError?
+    private let applyEditHandler: @MainActor (ConfigEdit) -> ConfigEditResult
     private let reloadHandler: @MainActor () -> ConfigApplyError?
     private let recheckHandler: @MainActor () -> Bool
     private let openSettingsHandler: @MainActor () -> Void
@@ -43,7 +43,7 @@ final class SettingsModel: ObservableObject {
 
     init(
         snapshot: SettingsSnapshot,
-        applyEdit: @escaping @MainActor (ConfigEdit) -> ConfigApplyError?,
+        applyEdit: @escaping @MainActor (ConfigEdit) -> ConfigEditResult,
         reload: @escaping @MainActor () -> ConfigApplyError?,
         recheck: @escaping @MainActor () -> Bool,
         openSettings: @escaping @MainActor () -> Void,
@@ -83,7 +83,8 @@ final class SettingsModel: ObservableObject {
             )
             return .invalid(warnings)
         case .success(let command):
-            if let error = applyEditHandler(.upsertCustomCommand(command, replacing: replacing)) {
+            let result = applyEditHandler(.upsertCustomCommand(command, replacing: replacing))
+            if let error = result.error {
                 show(error: error, failurePrefix: "The custom command wasn't saved.")
                 switch error {
                 case .validation(let warnings):
@@ -92,7 +93,11 @@ final class SettingsModel: ObservableObject {
                     return .failed(error.message)
                 }
             }
-            notice = SettingsNotice(tone: .success, text: "Config saved.", details: [])
+            if let warning = result.warningNotice {
+                notice = SettingsNotice(tone: .warning, text: warning, details: [])
+            } else {
+                notice = SettingsNotice(tone: .success, text: "Config saved.", details: [])
+            }
             return .saved
         }
     }
@@ -140,8 +145,11 @@ final class SettingsModel: ObservableObject {
     }
 
     private func apply(_ edit: ConfigEdit) {
-        if let error = applyEditHandler(edit) {
+        let result = applyEditHandler(edit)
+        if let error = result.error {
             show(error: error, failurePrefix: "The config wasn't saved.")
+        } else if let warning = result.warningNotice {
+            notice = SettingsNotice(tone: .warning, text: warning, details: [])
         } else {
             notice = SettingsNotice(tone: .success, text: "Config saved.", details: [])
         }
@@ -164,20 +172,28 @@ final class SettingsModel: ObservableObject {
 }
 
 @MainActor
-final class SettingsWindowController: NSObject {
+final class SettingsWindowController: NSObject, NSWindowDelegate {
     let model: SettingsModel
+    private let onClose: @MainActor () -> Void
     private var window: NSWindow?
 
     init(controller: AppController) {
         model = SettingsModel(
             snapshot: controller.settingsSnapshot,
-            applyEdit: { @MainActor [weak controller] edit in controller?.applyConfigEdit(edit) },
+            applyEdit: { @MainActor [weak controller] edit in
+                controller?.applyConfigEdit(edit) ?? .failure(.writeFailed("Vela is shutting down."))
+            },
             reload: { @MainActor [weak controller] in controller?.reloadConfigFromDisk() },
             recheck: { @MainActor [weak controller] in controller?.recheckAccessibilityFromSettings() ?? false },
             openSettings: { @MainActor [weak controller] in controller?.openAccessibilitySettings() },
             reveal: { @MainActor [weak controller] in controller?.revealConfigFile() }
         )
+        onClose = { @MainActor [weak controller] in controller?.settingsWindowWillClose() }
         super.init()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClose()
     }
 
     func sync(_ snapshot: SettingsSnapshot) {
@@ -206,6 +222,7 @@ final class SettingsWindowController: NSObject {
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 600, height: 560)
         window.contentView = NSHostingView(rootView: SettingsView(model: model))
+        window.delegate = self
         window.center()
         self.window = window
         return window
