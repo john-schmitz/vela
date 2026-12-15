@@ -6,9 +6,11 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "VelaCore", targets: ["VelaCore"]),
+        .executable(name: "Vela", targets: ["VelaApp"]),
     ],
     targets: [
         .target(name: "VelaCore"),
+        .executableTarget(name: "VelaApp", dependencies: ["VelaCore"]),
         .testTarget(name: "VelaCoreTests", dependencies: ["VelaCore"]),
     ],
     swiftLanguageModes: [.v5]

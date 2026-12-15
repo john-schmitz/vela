@@ -1,0 +1,331 @@
+# Vela
+
+Vela is a menu-bar window manager for macOS with a Spotlight-style launcher. Press one shortcut, type a command such as `left half`, press Return, and the focused window moves. It replaces the window-management part of Raycast without an account, network access, or extensions.
+
+Vela is a local build. The app bundle is `dist/Vela.app`.
+
+## Requirements
+
+- macOS 15 or later on Apple silicon.
+- Accessibility permission for Vela. Vela uses it to read the focused window and change its size or position.
+- A Swift 6.1 toolchain to build from source. See [Development](#development).
+
+## Install and grant access
+
+1. Build the app with `make app`, or copy an existing `dist/Vela.app` to `/Applications`.
+2. Open `dist/Vela.app` (or `/Applications/Vela.app`). Vela appears as a rectangle icon in the menu bar and has no Dock icon.
+3. On first launch, Vela opens its setup panel. Click **Open System Settings**, enable **Vela** under **Privacy & Security > Accessibility**, then click **Recheck** in Vela's panel.
+4. Press `⌥Space` (Option+Space) to open the launcher.
+
+When the setup panel says accessibility is on, it closes and returns focus to your previous app. Press the shortcut once more to open the launcher. Vela cannot capture the window you were using while its own setup panel is active.
+
+After each rebuild, macOS may treat the ad-hoc signed app as a new binary. If window commands stop working, open **System Settings > Privacy & Security > Accessibility**, turn Vela off and on, or remove and re-add it. You can check permission from the Vela menu bar item or in Settings.
+
+## Use the launcher
+
+1. Focus the window you want to move.
+2. Press `⌥Space` (or your chosen shortcut).
+3. Type part of a command, for example `left`, `third`, `max`, `display`, or `center`.
+4. Use `↑` and `↓` to choose a command. Press `Return` or click a row to run it.
+5. Press `Escape` to close the launcher and return to the app you were using.
+
+The launcher opens on the display that contains the target window. If no window has focus, it opens on the display with the mouse pointer. Typing on the launcher searches command titles, keywords, and categories. Commands that need values, **Resize Window…** and **Move Window…**, open an input step with live validation. Press `Escape` in that step to return to the results.
+
+A short message appears at the bottom of the display after each command. Success messages fade after a second. Errors stay for about three seconds.
+
+### Resize and move arguments
+
+| Command | Accepted input | Examples |
+| --- | --- | --- |
+| Resize Window… | width and height, positive whole numbers up to 100000 | `1920x1080`, `1920 1080`, `1920×1080` |
+| Move Window… | x and y, whole numbers from -100000 to 100000 | `100,100`, `100 100`, `-100,-50` |
+
+Widths and heights are in points. Negative positions place the window to the left of or above the display origin.
+
+## Commands
+
+Vela has 53 built-in commands. Their IDs are stable and work in `vela://` links and custom scripts.
+
+### Window
+
+| ID | Command |
+| --- | --- |
+| `toggle-fullscreen` | Toggle Fullscreen |
+| `maximize` | Maximize |
+| `almost-maximize` | Almost Maximize |
+| `maximize-height` | Maximize Height |
+| `maximize-width` | Maximize Width |
+| `center` | Center |
+| `reasonable-size` | Reasonable Size |
+| `make-larger` | Make Larger |
+| `make-smaller` | Make Smaller |
+| `restore` | Restore |
+| `resize-window` | Resize Window… |
+| `move-window` | Move Window… |
+
+### Halves and edges
+
+| ID | Command |
+| --- | --- |
+| `left-half` | Left Half |
+| `right-half` | Right Half |
+| `top-half` | Top Half |
+| `bottom-half` | Bottom Half |
+| `move-up` | Move Up |
+| `move-down` | Move Down |
+| `move-left` | Move Left |
+| `move-right` | Move Right |
+
+### Thirds
+
+| ID | Command |
+| --- | --- |
+| `first-third` | First Third |
+| `center-third` | Center Third |
+| `last-third` | Last Third |
+| `first-two-thirds` | First Two Thirds |
+| `center-two-thirds` | Center Two Thirds |
+| `last-two-thirds` | Last Two Thirds |
+| `top-third` | Top Third |
+| `middle-third` | Middle Third |
+| `bottom-third` | Bottom Third |
+
+### Fourths, quarters, and sixths
+
+| ID | Command |
+| --- | --- |
+| `first-fourth` | First Fourth |
+| `second-fourth` | Second Fourth |
+| `third-fourth` | Third Fourth |
+| `last-fourth` | Last Fourth |
+| `first-three-fourths` | First Three Fourths |
+| `center-three-fourths` | Center Three Fourths |
+| `last-three-fourths` | Last Three Fourths |
+| `top-left-quarter` | Top Left Quarter |
+| `top-right-quarter` | Top Right Quarter |
+| `bottom-left-quarter` | Bottom Left Quarter |
+| `bottom-right-quarter` | Bottom Right Quarter |
+| `top-left-sixth` | Top Left Sixth |
+| `top-center-sixth` | Top Center Sixth |
+| `top-right-sixth` | Top Right Sixth |
+| `bottom-left-sixth` | Bottom Left Sixth |
+| `bottom-center-sixth` | Bottom Center Sixth |
+| `bottom-right-sixth` | Bottom Right Sixth |
+
+### Displays, windows, and desktops
+
+| ID | Command |
+| --- | --- |
+| `next-display` | Next Display |
+| `previous-display` | Previous Display |
+| `next-app-window` | Next App Window |
+| `previous-app-window` | Previous App Window |
+| `minimize-display` | Minimize Windows on This Display |
+| `next-desktop` | Next Desktop |
+| `previous-desktop` | Previous Desktop |
+
+`Minimize Windows on This Display` minimizes every regular window on the display that contains the target window, across all apps. It skips windows that are already minimized and Vela's own windows.
+
+`Next Desktop` and `Previous Desktop` send `Control+Right` and `Control+Left`. They follow your Mission Control shortcut settings only when those shortcuts use the default keys.
+
+## How commands place windows
+
+All snaps use the display's visible frame, the area left after the menu bar and Dock. Fraction edges are rounded once per shared edge, so adjacent thirds, fourths, quarters, and sixths meet without gaps.
+
+| Command group | Placement |
+| --- | --- |
+| Halves, thirds, fourths, quarters, sixths | Exact fractions of the visible frame. |
+| Maximize | The whole visible frame. |
+| Almost Maximize | The visible frame inset by 24 points on every side. |
+| Center | Keeps the current size and centers the window. A window larger than the display stays pinned at the visible top-left so its title bar remains reachable. |
+| Reasonable Size | 60% of the visible width and height, capped at 1025 by 900 points, centered. |
+| Maximize Height | Fills the visible height at the visible top. Width and horizontal position stay unchanged. |
+| Maximize Width | Fills the visible width at the visible left. Height and vertical position stay unchanged. |
+| Make Larger, Make Smaller | Changes width by 10% of the visible width and height by 10% of the visible height. The size stays centered, clamps between 200 by 150 points and the visible frame, and stays inside the visible frame. |
+| Move Up, Down, Left, Right | Pushes the window to that edge without resizing. The window stays inside the visible frame. |
+| Restore | Returns the window to the frame before its most recent geometry command. Repeated Restore presses step further back, up to 20 frames per window. |
+| Next Display, Previous Display | Transfers the window to the next display in left-to-right, top-to-bottom order. Relative position and size are preserved and clamped inside the destination's visible frame. |
+| Resize Window…, Move Window… | Sets the typed width and height, or the typed top-left position, in global display coordinates. Other values stay unchanged. |
+
+Commands that leave a window at the frame it already has do not add a Restore entry. Scrolling more than 0.5 points away from a target counts as a real change. Fullscreen toggles, window cycling, minimizing, and desktop switches never change Restore history.
+
+## Half repeat modes
+
+The four half commands, `left-half`, `right-half`, `top-half`, and `bottom-half`, can react to repeated presses. Choose the mode in Settings.
+
+| Mode | First press | Repeated press within 2 seconds |
+| --- | --- | --- |
+| Snap (default) | Snaps to 50% on the current display. | Does nothing new. |
+| Cycle sizes | Snaps to 50% on the current display. | Cycles the half through 50%, two-thirds, and one-third of the display. Left and right stay anchored to their edge. Top and bottom stay anchored to theirs. |
+| Next display | Snaps to 50% on the current display. | Moves the same half to the next display. With one display it stays where it is. |
+
+A press counts as a repeat only when it uses the same command on the same window, the window is at the previous target frame within 2 points, and no more than 2 seconds have passed. Any other command clears the sequence.
+
+## Custom commands
+
+Custom commands are single-window frames loaded from:
+
+```
+~/Library/Application Support/Vela/config.json
+```
+
+Vela creates this file with defaults on first launch. You can edit it in Vela's Settings (add, edit, and delete commands) or in a text editor and then choose **Reload Config** from the menu bar or Settings. Vela does not watch the file.
+
+```json
+{
+  "hotkey": "option-space",
+  "halfRepeat": "snap",
+  "customCommands": [
+    {
+      "id": "coding",
+      "title": "Coding Window",
+      "keywords": ["dev", "editor"],
+      "frame": {
+        "x": { "fraction": 0.0 },
+        "y": { "fraction": 0.0 },
+        "width": { "fraction": 0.6667 },
+        "height": { "fraction": 1.0 }
+      }
+    },
+    {
+      "id": "notes-corner",
+      "title": "Notes Corner",
+      "keywords": ["scratch"],
+      "frame": {
+        "x": { "fraction": 1.0, "offset": -424 },
+        "y": { "fraction": 0.0, "offset": 24 },
+        "width": { "pixels": 400 },
+        "height": { "pixels": 600 }
+      }
+    }
+  ]
+}
+```
+
+Each frame component (`x`, `y`, `width`, `height`) is one of two shapes:
+
+- `{"fraction": 0.5}` or `{"fraction": 0.5, "offset": -20}`. The value is the fraction of the visible frame's width for x and width, or height for y and height. The optional offset is in points. For x and y, the fraction starts at the visible frame's left or top edge.
+- `{"pixels": 400}`. For width and height this is a fixed size in points. For x and y it is an offset from the visible frame's top-left corner.
+
+A fractional x or width of `1.0` with a negative offset anchors a window to the right edge, as `notes-corner` shows. A fractional y or height of `1.0` with a negative offset anchors it to the bottom edge.
+
+Limits and validation:
+
+- IDs use lowercase letters, digits, and single hyphens, up to 48 characters. They cannot repeat or reuse a built-in ID.
+- Titles are non-empty and at most 80 characters.
+- Keywords are optional. Each is at most 32 characters, and a command accepts up to 8 keywords.
+- Fractions are between 0 and 1. Pixel values and offsets are finite and within ±1,000,000. Width and height must resolve to a positive size.
+- An invalid custom command is skipped with a warning that points to the field. Other commands still load. A file that is not a JSON object leaves your last good configuration active and shows an error.
+
+Saved edits are written atomically. A shortcut that another app already owns is rejected before anything changes.
+
+## Settings
+
+Open Settings from the Vela menu bar item or with `⌘,` while Vela is active.
+
+- **General.** Choose the launch shortcut from `⌥Space`, `⌃Space`, `⌃⌥Space`, `⇧⌥Space`, and `⌥⌘Space`. Choose the half repeat mode.
+- **Accessibility.** Shows whether Vela has permission. Use **Open System Settings** to reach the Accessibility pane and **Recheck** after enabling Vela.
+- **Custom Commands.** Add, edit, or delete commands. The editor validates each field as you enter it.
+- **Config.** **Reload Config** reads the file again. **Reveal Config File** shows `config.json` in Finder.
+
+If a shortcut cannot be registered, Vela keeps the previous working shortcut and leaves the configuration unchanged.
+
+## Deeplinks
+
+Vela registers the `vela://` URL scheme. Deeplinks run the same commands as the launcher without opening the panel. Use `open -g` so the current app stays frontmost. Plain `open` lets LaunchServices bring Vela forward before the link arrives; Vela remembers the app that was active before that activation, so command links still target its focused window.
+
+| URL | Result |
+| --- | --- |
+| `vela://launcher` | Opens the launcher, capturing the focused window first. |
+| `vela://launcher?query=left` | Opens the launcher with the search field prefilled. |
+| `vela://run?command=left-half` | Runs a command by ID. Custom command IDs work here too. |
+| `vela://run?command=resize-window&arg=1920x1080` | Runs an argument command. |
+| `vela://run?command=move-window&arg=100,100` | Moves the window to x 100, y 100. |
+| `vela://resize?width=1920&height=1080` | Resizes the focused window. |
+| `vela://move?x=100&y=100` | Moves the focused window. Negative values are allowed. |
+
+Quote URLs in a shell because `&` separates commands:
+
+```sh
+open -g "vela://run?command=left-half"
+open -g "vela://resize?width=1200&height=800"
+open -g "vela://move?x=-100&y=50"
+open -g "vela://run?command=restore"
+```
+
+`vela://run` accepts only `command` and `arg`. `vela://resize` accepts only `width` and `height`. `vela://move` accepts only `x` and `y`. `vela://launcher` accepts only `query`. Missing, duplicate, or unknown parameters, unknown commands, and invalid values show a readable error message instead of failing silently.
+
+You can bind `vela://` URLs in Shortcuts, a launcher, or automation tools to get direct shortcuts for any command. Open launcher links with plain `open` when you want the panel to come forward:
+
+```sh
+open "vela://launcher?query=left"
+```
+
+## Not included
+
+These Raycast window-management features are not part of Vela:
+
+- Open Desktop 1…9, Close Desktop, Rename Desktop, and Move to Desktop 1…9. These rely on private window-server calls or fragile UI scripting.
+- Multi-window layouts, Create Layout, and Save Current Layout.
+- On-screen grid previews while dragging or resizing.
+
+`Next Desktop` and `Previous Desktop` are included because they only need synthetic key events. Vela never moves a window to a specific desktop.
+
+## Known limitations
+
+- Vela identifies windows by their `CGWindowID`, read through the private `_AXUIElementGetWindow` symbol. Tiling utilities have used this symbol for years, but it is not public API. If a macOS update removes it, Vela falls back to `CFHash` identity. Restore history and half-repeat state may reset more often in that fallback.
+- Vela plans a launcher command from the target frame captured when you opened the launcher. If another process moves the window while the launcher is open, Restore history records the captured frame. The next command re-reads the live frame.
+- Restore history, half-repeat state, and recent commands live in memory and reset when Vela quits.
+- Accessibility calls run synchronously on the main thread with short timeouts. A hung app can delay a command by a fraction of a second. Minimize on Display visits apps one at a time.
+- `Next Desktop` and `Previous Desktop` send `Control+Right` and `Control+Left` regardless of custom Mission Control shortcuts.
+- On a warm launch, macOS activates Vela before delivering a `vela://` link. To keep the target window useful, Vela tracks the last external app that was active and targets it when Vela has no visible window of its own. A visible Settings or launcher window keeps the strict rule that Vela never targets itself, so close Settings before running a command link with plain `open`, or use `open -g`.
+- `Toggle Fullscreen` uses native macOS fullscreen through the window's `AXFullScreen` attribute. Apps that do not support that attribute report an error instead of imitating fullscreen with Maximize.
+- Vela is ad-hoc signed and not sandboxed. It cannot be distributed through the Mac App Store in this form.
+
+## Development
+
+```sh
+make test     # run the VelaCore Swift Testing suite
+make build    # debug build of the package
+make app      # release build, Vela.app assembly, ad-hoc codesign into dist/
+make run      # build and open dist/Vela.app
+make smoke    # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
+make clean    # remove build products and dist/
+```
+
+`make smoke` quits any running preview instance when it finishes and refuses to run if Vela is already open. It needs a graphical session and Screen Recording permission for `screencapture`.
+
+This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
+
+The package has two targets:
+
+- `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
+- `VelaApp` is the executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config files, and the SwiftUI views.
+
+`VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
+
+To preview the launcher UI without Accessibility permission, launch the binary with the development flag and open a prefilled launcher link:
+
+```sh
+open -n dist/Vela.app --args --ui-test
+open "vela://launcher?query=left"
+```
+
+To open the argument step directly for layout checks, pass a command ID that takes an argument:
+
+```sh
+open -n dist/Vela.app --args --ui-test --ui-test-argument resize-window
+```
+
+The preview flags only bypass the permission screen for screenshots and layout checks. Commands still require real Accessibility permission. Quit preview instances with `pkill -x Vela` before launching Vela normally.
+
+Configuration lives at `~/Library/Application Support/Vela/config.json`. Accessibility permission cannot be granted from tests, so `make test` covers the pure core, and real window movement is checked with the deeplink commands in [Deeplinks](#deeplinks) after you grant access.
+
+## Design notes
+
+The architecture and design decision record live in `design/`:
+
+- `design/BRIEF.md` records the v1 scope and behavior policies.
+- `design/SYNTHESIS.md` is the implementation contract.
+- `design/candidate-1/design.md` and `design/candidate-2/design.md` are the two explored designs.
+- `design/RUBRIC.md` is the scoring rubric used to pick between them.

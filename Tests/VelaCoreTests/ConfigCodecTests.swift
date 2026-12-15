@@ -515,6 +515,40 @@ struct ConfigCodecTests {
         #expect(ConfigCodec.decode(Data(empty.utf8)).warnings.isEmpty)
     }
 
+    @Test func encodeKeepsReadableDecimalsAndRoundTripsExactBinaryFractions() throws {
+        let decimal = CustomCommand(
+            id: Fixture.id("decimal-frame"),
+            title: "Decimal Frame",
+            frame: CustomFrame(
+                x: .fraction(0.6667, offset: 0),
+                y: .fraction(0.25, offset: -12.5),
+                width: .fraction(0.6667, offset: 0),
+                height: .fraction(1, offset: 0)
+            )
+        )
+        let third = CustomCommand(
+            id: Fixture.id("third-pane"),
+            title: "Third Pane",
+            frame: CustomFrame(
+                x: .fraction(1.0 / 3.0, offset: 0),
+                y: .fraction(0, offset: 0),
+                width: .fraction(1.0 / 3.0, offset: 0),
+                height: .fraction(1, offset: 0)
+            )
+        )
+        let config = Config(customCommands: [decimal, third])
+        let text = String(decoding: ConfigCodec.encode(config), as: UTF8.self)
+
+        #expect(text.contains("0.6667"))
+        #expect(text.contains("-12.5"))
+        #expect(!text.contains("0.66669999999999996"))
+        #expect(!text.contains("-12.500000000000002"))
+
+        let decoded = ConfigCodec.decode(ConfigCodec.encode(config))
+        #expect(decoded.warnings.isEmpty)
+        #expect(decoded.config == config)
+    }
+
     @Test func loadSummaryAndStartupSummaryHelpers() {
         let none = ConfigLoad(config: .default, warnings: [])
         #expect(none.summary == "Config reloaded.")

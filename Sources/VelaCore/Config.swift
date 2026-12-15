@@ -355,16 +355,9 @@ public enum ConfigCodec {
     }
 
     public static func encode(_ config: Config) -> Data {
-        let root: [String: Any] = [
-            "hotkey": config.hotkey.rawValue,
-            "halfRepeat": config.halfRepeat.rawValue,
-            "customCommands": config.customCommands.map(encodeCustomCommand)
-        ]
-        guard JSONSerialization.isValidJSONObject(root),
-              let data = try? JSONSerialization.data(
-                  withJSONObject: root,
-                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-              ) else {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(EncodedConfig(config)) else {
             return Data()
         }
         var output = data
@@ -517,31 +510,70 @@ public enum ConfigCodec {
         return number
     }
 
-    private static func encodeCustomCommand(_ command: CustomCommand) -> [String: Any] {
-        let frame: [String: Any] = [
-            "x": encodeComponent(command.frame.x),
-            "y": encodeComponent(command.frame.y),
-            "width": encodeComponent(command.frame.width),
-            "height": encodeComponent(command.frame.height)
-        ]
-        return [
-            "id": command.id.rawValue,
-            "title": command.title,
-            "keywords": command.keywords,
-            "frame": frame
-        ]
+    private struct EncodedConfig: Encodable {
+        let hotkey: String
+        let halfRepeat: String
+        let customCommands: [EncodedCommand]
+
+        init(_ config: Config) {
+            hotkey = config.hotkey.rawValue
+            halfRepeat = config.halfRepeat.rawValue
+            customCommands = config.customCommands.map(EncodedCommand.init)
+        }
     }
 
-    private static func encodeComponent(_ component: FrameComponent) -> [String: Any] {
-        switch component {
-        case .pixels(let points):
-            return ["pixels": NSNumber(value: Double(points))]
-        case .fraction(let fraction, let offset):
-            var object: [String: Any] = ["fraction": NSNumber(value: Double(fraction))]
-            if offset != 0 {
-                object["offset"] = NSNumber(value: Double(offset))
+    private struct EncodedCommand: Encodable {
+        let id: String
+        let title: String
+        let keywords: [String]
+        let frame: EncodedFrame
+
+        init(_ command: CustomCommand) {
+            id = command.id.rawValue
+            title = command.title
+            keywords = command.keywords
+            frame = EncodedFrame(command.frame)
+        }
+    }
+
+    private struct EncodedFrame: Encodable {
+        let x: EncodedComponent
+        let y: EncodedComponent
+        let width: EncodedComponent
+        let height: EncodedComponent
+
+        init(_ frame: CustomFrame) {
+            x = EncodedComponent(frame.x)
+            y = EncodedComponent(frame.y)
+            width = EncodedComponent(frame.width)
+            height = EncodedComponent(frame.height)
+        }
+    }
+
+    private struct EncodedComponent: Encodable {
+        let component: FrameComponent
+
+        init(_ component: FrameComponent) {
+            self.component = component
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case fraction
+            case offset
+            case pixels
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch component {
+            case .pixels(let points):
+                try container.encode(Double(points), forKey: .pixels)
+            case .fraction(let fraction, let offset):
+                try container.encode(Double(fraction), forKey: .fraction)
+                if offset != 0 {
+                    try container.encode(Double(offset), forKey: .offset)
+                }
             }
-            return object
         }
     }
 }
