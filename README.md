@@ -2,7 +2,7 @@
 
 Vela is a menu-bar window manager for macOS with a Spotlight-style launcher. Press one shortcut, type a command such as `left half`, press Return, and the focused window moves. It replaces the window-management part of Raycast without an account, network access, or extensions.
 
-Vela is a local build. The app bundle is `dist/Vela.app`.
+Vela is a local build. The build output is `dist/Vela.app`, and `make install` copies it to `/Applications/Vela.app`.
 
 ## Requirements
 
@@ -12,14 +12,14 @@ Vela is a local build. The app bundle is `dist/Vela.app`.
 
 ## Install and grant access
 
-1. Build the app with `make app`, or copy an existing `dist/Vela.app` to `/Applications`.
-2. Open `dist/Vela.app` (or `/Applications/Vela.app`). Vela appears as a rectangle icon in the menu bar and has no Dock icon.
+1. Run `make install` to build Vela and copy it to `/Applications/Vela.app`. To try it without installing, run `make app` and open `dist/Vela.app`.
+2. Open `/Applications/Vela.app`. Vela appears as a rectangle icon in the menu bar and has no Dock icon.
 3. On first launch, Vela opens its setup panel. Click **Open System Settings**, enable **Vela** under **Privacy & Security > Accessibility**, then click **Recheck** in Vela's panel.
 4. Press `⌥Space` (Option+Space) to open the launcher.
 
 When the setup panel says accessibility is on, it closes and returns focus to your previous app. Press the shortcut once more to open the launcher. Vela cannot capture the window you were using while its own setup panel is active.
 
-After each rebuild, macOS may treat the ad-hoc signed app as a new binary. If window commands stop working, open **System Settings > Privacy & Security > Accessibility**, turn Vela off and on, or remove and re-add it. You can check permission from the Vela menu bar item or in Settings.
+Vela is signed with an identifier-based designated requirement, `identifier "dev.john.vela"`, so local rebuilds keep the Accessibility grant. After `make install`, quit Vela from the menu bar and open `/Applications/Vela.app` again to use the new build. If Accessibility still reads as off while the switch is on, turn Vela off and on in **System Settings > Privacy & Security > Accessibility**, or remove and re-add it, then relaunch Vela. You can check permission from the Vela menu bar item or in Settings.
 
 ## Use the launcher
 
@@ -281,7 +281,7 @@ These Raycast window-management features are not part of Vela:
 - `Next Desktop` and `Previous Desktop` send `Control+Right` and `Control+Left` regardless of custom Mission Control shortcuts.
 - On a warm launch, macOS activates Vela before delivering a `vela://` link. To keep the target window useful, Vela tracks the last external app that was active and targets it when Vela has no visible window of its own. A visible Settings or launcher window keeps the strict rule that Vela never targets itself, so close Settings before running a command link with plain `open`, or use `open -g`.
 - `Toggle Fullscreen` uses native macOS fullscreen through the window's `AXFullScreen` attribute. Apps that do not support that attribute report an error instead of imitating fullscreen with Maximize.
-- Vela is ad-hoc signed and not sandboxed. It cannot be distributed through the Mac App Store in this form.
+- Vela is ad-hoc signed with an identifier-based designated requirement and is not sandboxed. Local rebuilds keep the Accessibility grant, but any local app claiming the bundle ID `dev.john.vela` satisfies that requirement. Install only builds you trust, and do not distribute Vela through the Mac App Store in this form.
 
 ## Development
 
@@ -289,6 +289,7 @@ These Raycast window-management features are not part of Vela:
 make test     # run the VelaCore Swift Testing suite
 make build    # debug build of the package
 make app      # release build, Vela.app assembly, ad-hoc codesign into dist/
+make install  # build and copy Vela.app to /Applications
 make run      # build and open dist/Vela.app
 make smoke    # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
 make clean    # remove build products and dist/

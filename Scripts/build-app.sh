@@ -38,7 +38,12 @@ if [ -f Resources/AppIcon.icns ]; then
 fi
 
 plutil -lint "$CONTENTS/Info.plist"
-codesign --force --sign - --timestamp=none "$APP"
+# Ad-hoc signing normally embeds a cdhash-only designated requirement, so every rebuild
+# invalidates an Accessibility grant and can leave tccd holding a stale cached identity.
+# An identifier-based designated requirement keeps the grant stable across local rebuilds.
+codesign --force --sign - --identifier dev.john.vela \
+  --requirements '=designated => identifier "dev.john.vela"' \
+  --timestamp=none "$APP"
 codesign --verify --strict "$APP"
 
 echo "Artifact: $PWD/$APP"

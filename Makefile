@@ -1,6 +1,6 @@
 VELA_SWIFT ?= $(shell if [ -x "$$HOME/.local/share/vela-toolchain/usr/bin/swift" ]; then echo "$$HOME/.local/share/vela-toolchain/usr/bin/swift"; else command -v swift; fi)
 
-.PHONY: help build test app run smoke clean
+.PHONY: help build test app install run smoke clean
 .DEFAULT_GOAL := help
 
 help:
@@ -8,6 +8,7 @@ help:
 	@echo "  make build   Build the package in debug configuration"
 	@echo "  make test    Run the VelaCore Swift Testing suite"
 	@echo "  make app     Build release Vela.app into dist/, lint, and ad-hoc sign it"
+	@echo "  make install Build Vela.app and copy it to /Applications/Vela.app"
 	@echo "  make run     Build Vela.app and open it"
 	@echo "  make smoke   Build, launch in preview mode, probe panel and HUD windows, capture screenshots"
 	@echo "  make clean   Remove .build and dist/"
@@ -20,6 +21,11 @@ test:
 
 app:
 	VELA_SWIFT="$(VELA_SWIFT)" ./Scripts/build-app.sh
+
+install: app
+	rm -rf /Applications/Vela.app
+	ditto dist/Vela.app /Applications/Vela.app
+	@echo "Installed /Applications/Vela.app. Quit and reopen Vela from the menu bar to use this build."
 
 run: app
 	open dist/Vela.app
