@@ -97,6 +97,28 @@ enum Fixture {
         CustomCommand(id: Fixture.id(id), title: title, keywords: keywords, frame: frame)
     }
 
+    static func app(
+        _ name: String,
+        id: String? = nil,
+        bundleID: String? = nil
+    ) -> ApplicationItem {
+        let path = "/Applications/\(name).app"
+        return ApplicationItem(id: id ?? bundleID ?? path, name: name, path: path, bundleID: bundleID)
+    }
+
+    static func fileItem(
+        _ name: String,
+        in directory: String = "~/Documents",
+        isDirectory: Bool = false
+    ) -> FileItem {
+        FileItem(
+            path: "\(directory)/\(name)",
+            name: name,
+            directory: directory,
+            isDirectory: isDirectory
+        )
+    }
+
     static func state(
         hotkey: HalfRepeatMode = .snap,
         custom: [CustomCommand] = [],

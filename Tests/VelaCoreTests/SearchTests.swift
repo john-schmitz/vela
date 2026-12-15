@@ -17,18 +17,25 @@ struct SearchTests {
             let view = try #require(driver.state.launcherView)
             let search = try #require(Fixture.searchView(view))
             let rows = search.sections.flatMap(\.rows)
-            #expect(rows.contains { $0.command == custom.id }, "query \(query) should match")
+            #expect(rows.contains { $0.id == .command(custom.id) }, "query \(query) should match")
             if query != "corner" {
-                #expect(rows.first?.command == custom.id, "query \(query) should rank the custom first")
+                #expect(rows.first?.id == .command(custom.id), "query \(query) should rank the custom first")
             }
         }
 
         _ = driver.send(.queryChanged("zzz"))
         let view = try #require(driver.state.launcherView)
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.isEmpty)
-        #expect(search.emptyMessage == "No commands match \"zzz\".")
-        #expect(search.selected == nil)
+        #expect(search.sections.flatMap(\.rows).map(\.id) == [.webSearch])
+        #expect(search.emptyMessage == nil)
+        #expect(search.selected == .webSearch)
+
+        _ = driver.send(.queryChanged("!!!"))
+        let noneView = try #require(driver.state.launcherView)
+        let none = try #require(Fixture.searchView(noneView))
+        #expect(none.sections.isEmpty)
+        #expect(none.emptyMessage == "No results for \"!!!\".")
+        #expect(none.selected == nil)
     }
 
     @Test func querySplitsOnWhitespaceHyphenAndUnderscore() {
@@ -161,21 +168,24 @@ struct SearchTests {
         #expect(search.query == "")
         #expect(search.sections.map(\.title) == ["Window", "Halves", "Edges", "Thirds", "Fourths", "Quarters", "Sixths", "Displays", "Windows", "Spaces", "Custom"])
         #expect(search.sections.flatMap(\.rows).count == 54)
-        #expect(search.sections.first?.rows.first?.command == .toggleFullscreen)
-        #expect(search.selected == .toggleFullscreen)
+        #expect(search.sections.first?.rows.first?.id == .command(.toggleFullscreen))
+        #expect(search.selected == .command(.toggleFullscreen))
         #expect(search.emptyMessage == nil)
         #expect(search.hints == ["↑↓ Navigate", "↵ Run", "esc Close"])
-        #expect(search.sections.last?.rows.map(\.command) == [notes.id])
+        #expect(search.sections.last?.rows.map(\.id) == [.command(notes.id)])
 
         let firstRow = try #require(search.sections.first?.rows.first)
+        #expect(firstRow.id == .command(.toggleFullscreen))
+        #expect(firstRow.kind == .command(.toggleFullscreen, .window))
         #expect(firstRow.title == "Toggle Fullscreen")
-        #expect(firstRow.category == .window)
-        #expect(firstRow.takesArgument == false)
+        #expect(firstRow.subtitle == nil)
+        #expect(firstRow.categoryTitle == "Window")
 
-        let resizeRow = try #require(search.sections.flatMap(\.rows).first { $0.command == .resizeWindow })
+        let resizeRow = try #require(search.sections.flatMap(\.rows).first { $0.id == .command(.resizeWindow) })
+        #expect(resizeRow.kind == .command(.resizeWindow, .window))
         #expect(resizeRow.title == "Resize Window…")
-        #expect(resizeRow.category == .window)
-        #expect(resizeRow.takesArgument == true)
+        #expect(resizeRow.subtitle == nil)
+        #expect(resizeRow.categoryTitle == "Window")
     }
 
     @Test func nonEmptyQueryProducesSingleUntitledSectionAndEmptyMessage() throws {
@@ -186,15 +196,23 @@ struct SearchTests {
         #expect(matched.query == "left")
         #expect(matched.sections.count == 1)
         #expect(matched.sections.first?.title == nil)
-        #expect(matched.sections.first?.rows.first?.command == .leftHalf)
-        #expect(matched.selected == .leftHalf)
+        #expect(matched.sections.first?.rows.first?.id == .command(.leftHalf))
+        #expect(matched.selected == .command(.leftHalf))
         #expect(matched.emptyMessage == nil)
 
-        let emptyView = try Fixture.firstPresentedView(driver.send(.queryChanged("zzzz")))
+        let webView = try Fixture.firstPresentedView(driver.send(.queryChanged("zzzz")))
+        let web = try #require(Fixture.searchView(webView))
+        #expect(web.sections.count == 1)
+        #expect(web.sections.first?.title == nil)
+        #expect(web.sections.first?.rows.map(\.id) == [.webSearch])
+        #expect(web.selected == .webSearch)
+        #expect(web.emptyMessage == nil)
+
+        let emptyView = try Fixture.firstPresentedView(driver.send(.queryChanged("!!!")))
         let empty = try #require(Fixture.searchView(emptyView))
         #expect(empty.sections.isEmpty)
         #expect(empty.selected == nil)
-        #expect(empty.emptyMessage == "No commands match \"zzzz\".")
+        #expect(empty.emptyMessage == "No results for \"!!!\".")
     }
 
     @Test func whitespaceOnlyQueryShowsGroupedDefaults() throws {
@@ -206,7 +224,7 @@ struct SearchTests {
         #expect(search.emptyMessage == nil)
         #expect(search.sections.first?.title == "Window")
         #expect(search.sections.flatMap(\.rows).count == 53)
-        #expect(search.selected == .toggleFullscreen)
+        #expect(search.selected == .command(.toggleFullscreen))
     }
 
     @Test func recentsComeFirstDedupedCappedAtFiveAndExcludedFromCategories() throws {
@@ -232,16 +250,16 @@ struct SearchTests {
         let search = try #require(Fixture.searchView(view))
         let recentSection = try #require(search.sections.first)
         #expect(recentSection.title == "Recent")
-        #expect(recentSection.rows.map(\.command) == [.maximize, .center, .bottomHalf, .topHalf, .rightHalf])
-        #expect(search.selected == .maximize)
+        #expect(recentSection.rows.map(\.id) == [.command(.maximize), .command(.center), .command(.bottomHalf), .command(.topHalf), .command(.rightHalf)])
+        #expect(search.selected == .command(.maximize))
         let flat = search.sections.flatMap(\.rows)
         #expect(flat.count == 53)
-        #expect(Set(flat.map(\.command)).count == 53)
+        #expect(Set(flat.map(\.id)).count == 53)
         let windowSection = try #require(search.sections.first { $0.title == "Window" })
         #expect(windowSection.rows.count == 10)
-        #expect(!windowSection.rows.contains { $0.command == .center || $0.command == .maximize })
+        #expect(!windowSection.rows.contains { $0.id == .command(.center) || $0.id == .command(.maximize) })
         let halvesSection = try #require(search.sections.first { $0.title == "Halves" })
-        #expect(halvesSection.rows.map(\.command) == [.leftHalf])
+        #expect(halvesSection.rows.map(\.id) == [.command(.leftHalf)])
 
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let rerun = driver.invokeLauncher(query: "left", target: Fixture.target(frame: Fixture.leftHalfFrame))
@@ -261,8 +279,8 @@ struct SearchTests {
         let view = try Fixture.firstPresentedView(driver.send(.hotkeyPressed(Fixture.probe())))
         let search = try #require(Fixture.searchView(view))
         #expect(search.sections.first?.title == "Recent")
-        #expect(search.sections.first?.rows.map(\.command) == [.center])
-        #expect(!search.sections.flatMap(\.rows).contains { $0.command == notes.id })
+        #expect(search.sections.first?.rows.map(\.id) == [.command(.center)])
+        #expect(!search.sections.flatMap(\.rows).contains { $0.id == .command(notes.id) })
         #expect(!search.sections.contains { $0.title == "Custom" })
         #expect(search.sections.flatMap(\.rows).count == 53)
     }
@@ -284,14 +302,14 @@ struct SearchTests {
             _ = driver.send(.queryChanged(query))
             let view = try #require(driver.state.launcherView)
             let search = try #require(Fixture.searchView(view))
-            #expect(search.sections.first?.rows.first?.command == notes.id, "query \(query)")
-            #expect(search.selected == notes.id)
+            #expect(search.sections.first?.rows.first?.id == .command(notes.id), "query \(query)")
+            #expect(search.selected == .command(notes.id))
         }
         for query in ["corner", "side"] {
             _ = driver.send(.queryChanged(query))
             let view = try #require(driver.state.launcherView)
             let search = try #require(Fixture.searchView(view))
-            #expect(search.sections.flatMap(\.rows).contains { $0.command == notes.id }, "query \(query)")
+            #expect(search.sections.flatMap(\.rows).contains { $0.id == .command(notes.id) }, "query \(query)")
         }
     }
 }

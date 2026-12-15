@@ -12,7 +12,7 @@ public enum VelaEvent: Equatable, Sendable {
     case urlOpened(URL, probe: FocusProbe)
     case queryChanged(String)
     case argumentChanged(String)
-    case highlight(CommandID)
+    case highlight(ResultID)
     case moveSelection(SelectionMove)
     case submit
     case escape
@@ -23,6 +23,8 @@ public enum VelaEvent: Equatable, Sendable {
     case configRejected(String)
     case hotkeyRegistered(HotkeyPreset)
     case hotkeyRegistrationFailed(HotkeyPreset, message: String)
+    case applicationsUpdated([ApplicationItem])
+    case fileResultsUpdated(query: String, items: [FileItem])
 }
 
 public enum Effect: Equatable, Sendable {
@@ -31,6 +33,15 @@ public enum Effect: Equatable, Sendable {
     case run(WindowOperation, id: OperationID, refocus: pid_t?)
     case showHUD(HUD)
     case openAccessibilitySettings
+    case openApplication(ApplicationItem)
+    case openFile(FileItem)
+    case copyToClipboard(String)
+    case openURL(URL)
+}
+
+private struct FileResultsCache: Equatable, Sendable {
+    let query: String
+    let items: [FileItem]
 }
 
 public struct VelaState: Sendable {
@@ -47,6 +58,8 @@ public struct VelaState: Sendable {
     private var nextOperationID: UInt64
     private var sessionLayout: DisplayLayout
     private var sessionPointer: CGPoint
+    private var applications: [ApplicationItem]
+    private var fileResults: FileResultsCache?
 
     public init(load: ConfigLoad = ConfigLoad(config: .default, warnings: [])) {
         config = load.config
@@ -61,6 +74,8 @@ public struct VelaState: Sendable {
         nextOperationID = 1
         sessionLayout = DisplayLayout([])
         sessionPointer = .zero
+        applications = []
+        fileResults = nil
     }
 
     public var launcherView: LauncherView? {
@@ -101,6 +116,10 @@ public struct VelaState: Sendable {
             return []
         case .hotkeyRegistrationFailed(_, let message):
             return [.showHUD(HUD(text: message, tone: .error, display: launcher?.display))]
+        case .applicationsUpdated(let items):
+            return handleApplicationsUpdated(items)
+        case .fileResultsUpdated(let query, let items):
+            return handleFileResultsUpdated(query: query, items: items)
         }
     }
 
@@ -119,7 +138,13 @@ public struct VelaState: Sendable {
             )
         }
         let initialQuery = query ?? ""
-        let initialSelection = SearchResults.firstRowID(catalog: catalog, recents: recents, query: initialQuery)
+        let initialSelection = SearchResults.firstRowID(
+            catalog: catalog,
+            recents: recents,
+            query: initialQuery,
+            applications: applications,
+            files: files(for: initialQuery)
+        )
         switch probe.frontmost {
         case .window(let target):
             let display = layout.preferred(forWindow: target.frame, pointer: probe.pointer)?.id ?? pointerDisplay
@@ -161,7 +186,7 @@ public struct VelaState: Sendable {
             return .search(searchView(state))
         case .argument(let state):
             guard let command = catalog[state.command], case .argument(let kind) = command.action else {
-                return .search(searchView(SearchState(query: state.returnQuery, selected: state.command)))
+                return .search(searchView(SearchState(query: state.returnQuery, selected: .command(state.command))))
             }
             return .argument(
                 ArgumentView(
@@ -178,15 +203,15 @@ public struct VelaState: Sendable {
     }
 
     private func searchView(_ state: SearchState) -> SearchView {
-        let sections = SearchResults.sections(catalog: catalog, recents: recents, query: state.query)
+        let sections = sections(for: state.query)
         let rows = sections.flatMap(\.rows)
-        let selected: CommandID?
-        if let stored = state.selected, rows.contains(where: { $0.command == stored }) {
+        let selected: ResultID?
+        if let stored = state.selected, rows.contains(where: { $0.id == stored }) {
             selected = stored
         } else {
-            selected = rows.first?.command
+            selected = rows.first?.id
         }
-        let emptyMessage = rows.isEmpty ? "No commands match \"\(state.query)\"." : nil
+        let emptyMessage = rows.isEmpty ? "No results for \"\(state.query)\"." : nil
         return SearchView(
             query: state.query,
             sections: sections,
@@ -194,6 +219,25 @@ public struct VelaState: Sendable {
             emptyMessage: emptyMessage,
             hints: ["↑↓ Navigate", "↵ Run", "esc Close"]
         )
+    }
+
+    private func files(for query: String) -> [FileItem] {
+        guard let fileResults, fileResults.query == query else { return [] }
+        return fileResults.items
+    }
+
+    private func sections(for query: String) -> [ResultSection] {
+        SearchResults.sections(
+            catalog: catalog,
+            recents: recents,
+            query: query,
+            applications: applications,
+            files: files(for: query)
+        )
+    }
+
+    private func rows(for query: String) -> [SearchRow] {
+        sections(for: query).flatMap(\.rows)
     }
 
     private func onboardingView(_ state: OnboardingState) -> OnboardingView {
@@ -287,10 +331,72 @@ public struct VelaState: Sendable {
     private mutating func handleQueryChanged(_ query: String) -> [Effect] {
         guard var session = launcher, case .search(var state) = session.mode else { return [] }
         state.query = query
-        state.selected = SearchResults.firstRowID(catalog: catalog, recents: recents, query: query)
+        state.selected = SearchResults.firstRowID(
+            catalog: catalog,
+            recents: recents,
+            query: query,
+            applications: applications,
+            files: files(for: query)
+        )
         session.mode = .search(state)
         launcher = session
         return [.presentLauncher(view(for: session))]
+    }
+
+    private mutating func handleApplicationsUpdated(_ items: [ApplicationItem]) -> [Effect] {
+        guard items != applications else { return [] }
+        let previous = applications
+        applications = items
+        guard var session = launcher, case .search(var state) = session.mode else { return [] }
+        let cachedFiles = files(for: state.query)
+        let oldRows = SearchResults.flatRows(
+            catalog: catalog,
+            recents: recents,
+            query: state.query,
+            applications: previous,
+            files: cachedFiles
+        )
+        let newRows = SearchResults.flatRows(
+            catalog: catalog,
+            recents: recents,
+            query: state.query,
+            applications: applications,
+            files: cachedFiles
+        )
+        guard newRows != oldRows else { return [] }
+        state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
+        session.mode = .search(state)
+        launcher = session
+        return [.presentLauncher(view(for: session))]
+    }
+
+    private mutating func handleFileResultsUpdated(query: String, items: [FileItem]) -> [Effect] {
+        guard var session = launcher, case .search(var state) = session.mode, state.query == query else {
+            return []
+        }
+        let cache = FileResultsCache(query: query, items: items)
+        guard fileResults != cache else { return [] }
+        let oldRows = rows(for: state.query)
+        fileResults = cache
+        let newRows = rows(for: state.query)
+        state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
+        session.mode = .search(state)
+        launcher = session
+        return [.presentLauncher(view(for: session))]
+    }
+
+    private static func updatedSelection(
+        current: ResultID?,
+        oldRows: [SearchRow],
+        newRows: [SearchRow]
+    ) -> ResultID? {
+        if current == nil || current == oldRows.first?.id {
+            return newRows.first?.id
+        }
+        if let current, newRows.contains(where: { $0.id == current }) {
+            return current
+        }
+        return newRows.first?.id
     }
 
     private mutating func handleArgumentChanged(_ text: String) -> [Effect] {
@@ -301,10 +407,10 @@ public struct VelaState: Sendable {
         return [.presentLauncher(view(for: session))]
     }
 
-    private mutating func handleHighlight(_ id: CommandID) -> [Effect] {
+    private mutating func handleHighlight(_ id: ResultID) -> [Effect] {
         guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let rows = SearchResults.flatRows(catalog: catalog, recents: recents, query: state.query)
-        guard rows.contains(where: { $0.command == id }) else { return [] }
+        let rows = rows(for: state.query)
+        guard rows.contains(where: { $0.id == id }) else { return [] }
         state.selected = id
         session.mode = .search(state)
         launcher = session
@@ -313,9 +419,9 @@ public struct VelaState: Sendable {
 
     private mutating func handleMoveSelection(_ move: SelectionMove) -> [Effect] {
         guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let rows = SearchResults.flatRows(catalog: catalog, recents: recents, query: state.query)
+        let rows = rows(for: state.query)
         guard !rows.isEmpty else { return [] }
-        let currentIndex = state.selected.flatMap { id in rows.firstIndex(where: { $0.command == id }) } ?? 0
+        let currentIndex = state.selected.flatMap { id in rows.firstIndex(where: { $0.id == id }) } ?? 0
         let count = rows.count
         let nextIndex: Int
         switch move {
@@ -324,7 +430,7 @@ public struct VelaState: Sendable {
         case .up:
             nextIndex = (currentIndex - 1 + count) % count
         }
-        state.selected = rows[nextIndex].command
+        state.selected = rows[nextIndex].id
         session.mode = .search(state)
         launcher = session
         return [.presentLauncher(view(for: session))]
@@ -341,48 +447,78 @@ public struct VelaState: Sendable {
             return [.openAccessibilitySettings, .presentLauncher(view(for: updated))]
 
         case .search(let state):
-            let rows = SearchResults.flatRows(catalog: catalog, recents: recents, query: state.query)
-            let selected: CommandID?
-            if let stored = state.selected, rows.contains(where: { $0.command == stored }) {
+            let rows = rows(for: state.query)
+            let selected: ResultID?
+            if let stored = state.selected, rows.contains(where: { $0.id == stored }) {
                 selected = stored
             } else {
-                selected = rows.first?.command
+                selected = rows.first?.id
             }
-            guard let commandID = selected, let command = catalog[commandID] else { return [] }
-            if command.takesArgument {
-                if command.requiresTarget, session.target == nil {
-                    return earlyFailure(
-                        message: absenceMessage(session.targetAbsence ?? .noWindow),
-                        target: nil,
-                        session: session,
-                        origin: .launcher,
-                        layout: sessionLayout,
-                        pointer: sessionPointer
+            guard let selected, let row = rows.first(where: { $0.id == selected }) else { return [] }
+            switch row.kind {
+            case .command(let commandID, _):
+                guard let command = catalog[commandID] else { return [] }
+                if command.takesArgument {
+                    if command.requiresTarget, session.target == nil {
+                        return earlyFailure(
+                            message: absenceMessage(session.targetAbsence ?? .noWindow),
+                            target: nil,
+                            session: session,
+                            origin: .launcher,
+                            layout: sessionLayout,
+                            pointer: sessionPointer
+                        )
+                    }
+                    var updated = session
+                    updated.mode = .argument(
+                        ArgumentState(command: commandID, returnQuery: state.query, text: "")
                     )
+                    launcher = updated
+                    return [.presentLauncher(view(for: updated))]
                 }
-                var updated = session
-                updated.mode = .argument(
-                    ArgumentState(command: commandID, returnQuery: state.query, text: "")
+                return invoke(
+                    commandID: commandID,
+                    rawArgument: nil,
+                    target: session.target,
+                    absence: session.targetAbsence,
+                    origin: .launcher,
+                    session: session,
+                    layout: sessionLayout,
+                    pointer: sessionPointer,
+                    now: now
                 )
-                launcher = updated
-                return [.presentLauncher(view(for: updated))]
+
+            case .application(let item):
+                finishNonCommand()
+                return [.dismissLauncher(refocus: nil), .openApplication(item)]
+
+            case .file(let item):
+                finishNonCommand()
+                return [.dismissLauncher(refocus: nil), .openFile(item)]
+
+            case .calculator(_, let result):
+                finishNonCommand()
+                return [
+                    .dismissLauncher(refocus: session.previousApp),
+                    .copyToClipboard(result),
+                    .showHUD(HUD(text: "Copied \(result)", tone: .success, display: session.display))
+                ]
+
+            case .webSearch(let query):
+                finishNonCommand()
+                guard let url = WebSearch.url(for: query) else {
+                    return [
+                        .dismissLauncher(refocus: session.previousApp),
+                        .showHUD(HUD(text: "Couldn't open the web search.", tone: .error, display: session.display))
+                    ]
+                }
+                return [.dismissLauncher(refocus: nil), .openURL(url)]
             }
-            return invoke(
-                commandID: commandID,
-                rawArgument: nil,
-                target: session.target,
-                absence: session.targetAbsence,
-                origin: .launcher,
-                session: session,
-                layout: sessionLayout,
-                pointer: sessionPointer,
-                now: now
-            )
 
         case .argument(let state):
             guard let command = catalog[state.command], case .argument(let kind) = command.action else {
                 var updated = session
-                updated.mode = .search(SearchState(query: state.returnQuery, selected: state.command))
+                updated.mode = .search(SearchState(query: state.returnQuery, selected: .command(state.command)))
                 launcher = updated
                 return [.presentLauncher(view(for: updated))]
             }
@@ -410,10 +546,15 @@ public struct VelaState: Sendable {
             launcher = nil
             return [.dismissLauncher(refocus: session.previousApp)]
         case .argument(let state):
-            session.mode = .search(SearchState(query: state.returnQuery, selected: state.command))
+            session.mode = .search(SearchState(query: state.returnQuery, selected: .command(state.command)))
             launcher = session
             return [.presentLauncher(view(for: session))]
         }
+    }
+
+    private mutating func finishNonCommand() {
+        launcher = nil
+        repeatState = nil
     }
 
     private mutating func handleLauncherLostFocus() -> [Effect] {
@@ -486,7 +627,7 @@ public struct VelaState: Sendable {
         guard case .argument(let state) = session.mode else { return session }
         guard let command = catalog[state.command], case .argument = command.action else {
             var updated = session
-            updated.mode = .search(SearchState(query: state.returnQuery, selected: state.command))
+            updated.mode = .search(SearchState(query: state.returnQuery, selected: .command(state.command)))
             return updated
         }
         return session

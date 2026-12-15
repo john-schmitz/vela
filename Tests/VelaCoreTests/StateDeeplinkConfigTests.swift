@@ -261,18 +261,20 @@ struct StateDeeplinkConfigTests {
         let view = try Fixture.firstPresentedView(driver.send(.urlOpened(Fixture.url("vela://launcher?query=resize"), probe: Fixture.probe())))
         let search = try #require(Fixture.searchView(view))
         #expect(search.query == "resize")
-        #expect(search.selected == .resizeWindow)
+        #expect(search.selected == .command(.resizeWindow))
         #expect(search.sections.count == 1)
         #expect(search.sections.first?.title == nil)
         #expect(search.emptyMessage == nil)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "resize", selected: .resizeWindow)))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "resize", selected: .command(.resizeWindow))))
 
-        var emptyDriver = LauncherDriver()
-        let emptyView = try Fixture.firstPresentedView(emptyDriver.send(.urlOpened(Fixture.url("vela://launcher?query=zzzz"), probe: Fixture.probe())))
-        let emptySearch = try #require(Fixture.searchView(emptyView))
-        #expect(emptySearch.query == "zzzz")
-        #expect(emptySearch.selected == nil)
-        #expect(emptySearch.emptyMessage == "No commands match \"zzzz\".")
+        var webDriver = LauncherDriver()
+        let webView = try Fixture.firstPresentedView(webDriver.send(.urlOpened(Fixture.url("vela://launcher?query=zzzz"), probe: Fixture.probe())))
+        let webSearch = try #require(Fixture.searchView(webView))
+        #expect(webSearch.query == "zzzz")
+        #expect(webSearch.selected == .webSearch)
+        #expect(webSearch.sections.first?.rows.map(\.id) == [.webSearch])
+        #expect(webSearch.emptyMessage == nil)
+        #expect(webDriver.state.launcher?.mode == .search(SearchState(query: "zzzz", selected: .webSearch)))
     }
 
     @Test func deeplinkLauncherWithDeniedProbeShowsOnboardingIgnoringQuery() throws {
@@ -605,7 +607,7 @@ struct StateDeeplinkConfigTests {
         #expect(view.display == DisplayID(1))
         let search = try #require(Fixture.searchView(view))
         #expect(search.query == "left")
-        #expect(search.selected == .leftHalf)
+        #expect(search.selected == .command(.leftHalf))
         #expect(effects.last == .showHUD(HUD(text: "Config reloaded with 1 warning. See Settings.", tone: .info, display: DisplayID(1))))
         #expect(driver.state.config == newConfig)
         #expect(driver.state.catalog[notes.id] != nil)
@@ -613,10 +615,10 @@ struct StateDeeplinkConfigTests {
         #expect(driver.state.configWarnings == [warning])
         #expect(driver.state.repeatState == nil)
         #expect(driver.state.activeHotkey == nil)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: .leftHalf)))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: .command(.leftHalf))))
 
         let notesView = try Fixture.firstPresentedView(driver.send(.queryChanged("notes")))
-        #expect(try #require(Fixture.searchView(notesView)).selected == notes.id)
+        #expect(try #require(Fixture.searchView(notesView)).selected == .command(notes.id))
     }
 
     @Test func configReplacedAnnouncementsChooseHUDContentOrSilence() {
@@ -654,18 +656,18 @@ struct StateDeeplinkConfigTests {
         var driver = LauncherDriver(state: Fixture.state(custom: [leftNotes]))
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         _ = driver.send(.queryChanged("left"))
-        _ = driver.send(.highlight(leftNotes.id))
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: leftNotes.id)))
+        _ = driver.send(.highlight(.command(leftNotes.id)))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: .command(leftNotes.id))))
 
         let effects = driver.send(.configReplaced(Config(), warnings: [], announce: .silent))
         #expect(effects.count == 1)
         let view = try Fixture.firstPresentedView(effects)
         let search = try #require(Fixture.searchView(view))
         #expect(search.query == "left")
-        #expect(search.selected == .leftHalf)
-        #expect(!search.sections.flatMap(\.rows).contains { $0.command == leftNotes.id })
+        #expect(search.selected == .command(.leftHalf))
+        #expect(!search.sections.flatMap(\.rows).contains { $0.id == .command(leftNotes.id) })
         #expect(search.sections.first?.title == nil)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: leftNotes.id)))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "left", selected: .command(leftNotes.id))))
     }
 
     @Test func configRejectedKeepsStateAndShowsErrorHUD() throws {

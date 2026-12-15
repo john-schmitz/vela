@@ -18,14 +18,14 @@ struct StateFlowTests {
         #expect(view.display == DisplayID(1))
         let search = try #require(Fixture.searchView(view))
         #expect(search.query == "")
-        #expect(search.selected == .toggleFullscreen)
+        #expect(search.selected == .command(.toggleFullscreen))
         let session = try #require(driver.state.launcher)
         #expect(session == LauncherSession(
             target: target,
             targetAbsence: nil,
             previousApp: 501,
             display: DisplayID(1),
-            mode: .search(SearchState(query: "", selected: .toggleFullscreen))
+            mode: .search(SearchState(query: "", selected: .command(.toggleFullscreen)))
         ))
     }
 
@@ -227,7 +227,7 @@ struct StateFlowTests {
         let now = ContinuousClock.now
         #expect(state.handle(.queryChanged("x"), now: now).isEmpty)
         #expect(state.handle(.argumentChanged("x"), now: now).isEmpty)
-        #expect(state.handle(.highlight(.leftHalf), now: now).isEmpty)
+        #expect(state.handle(.highlight(.command(.leftHalf)), now: now).isEmpty)
         #expect(state.handle(.moveSelection(.down), now: now).isEmpty)
         #expect(state.handle(.submit, now: now).isEmpty)
         #expect(state.handle(.escape, now: now).isEmpty)
@@ -244,40 +244,40 @@ struct StateFlowTests {
         _ = driver.send(.queryChanged("half"))
 
         let down1 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(down1)).selected == .rightHalf)
+        #expect(try #require(Fixture.searchView(down1)).selected == .command(.rightHalf))
         let down2 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(down2)).selected == .topHalf)
+        #expect(try #require(Fixture.searchView(down2)).selected == .command(.topHalf))
         let down3 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(down3)).selected == .bottomHalf)
+        #expect(try #require(Fixture.searchView(down3)).selected == .command(.bottomHalf))
         let downWrap = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(downWrap)).selected == .leftHalf)
+        #expect(try #require(Fixture.searchView(downWrap)).selected == .command(.leftHalf))
         let upWrap = try Fixture.firstPresentedView(driver.send(.moveSelection(.up)))
-        #expect(try #require(Fixture.searchView(upWrap)).selected == .bottomHalf)
+        #expect(try #require(Fixture.searchView(upWrap)).selected == .command(.bottomHalf))
 
-        let hover = try Fixture.firstPresentedView(driver.send(.highlight(.topHalf)))
-        #expect(try #require(Fixture.searchView(hover)).selected == .topHalf)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "half", selected: .topHalf)))
-        #expect(driver.send(.highlight(.maximize)).isEmpty)
+        let hover = try Fixture.firstPresentedView(driver.send(.highlight(.command(.topHalf))))
+        #expect(try #require(Fixture.searchView(hover)).selected == .command(.topHalf))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "half", selected: .command(.topHalf))))
+        #expect(driver.send(.highlight(.command(.maximize))).isEmpty)
 
         let downAfterHover = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(downAfterHover)).selected == .bottomHalf)
+        #expect(try #require(Fixture.searchView(downAfterHover)).selected == .command(.bottomHalf))
 
         let newQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("center")))
-        #expect(try #require(Fixture.searchView(newQuery)).selected == .center)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "center", selected: .center)))
+        #expect(try #require(Fixture.searchView(newQuery)).selected == .command(.center))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "center", selected: .command(.center))))
 
-        let emptyQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("zzzz")))
+        let emptyQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("!!!")))
         let emptySearch = try #require(Fixture.searchView(emptyQuery))
         #expect(emptySearch.selected == nil)
         #expect(emptySearch.sections.isEmpty)
-        #expect(emptySearch.emptyMessage == "No commands match \"zzzz\".")
+        #expect(emptySearch.emptyMessage == "No results for \"!!!\".")
         #expect(driver.send(.moveSelection(.down)).isEmpty)
-        #expect(driver.send(.highlight(.center)).isEmpty)
+        #expect(driver.send(.highlight(.command(.center))).isEmpty)
         #expect(driver.send(.submit).isEmpty)
         #expect(driver.state.launcher != nil)
 
         let resetQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("")))
-        #expect(try #require(Fixture.searchView(resetQuery)).selected == .toggleFullscreen)
+        #expect(try #require(Fixture.searchView(resetQuery)).selected == .command(.toggleFullscreen))
         #expect(try #require(Fixture.searchView(resetQuery)).sections.first?.title == "Window")
     }
 
@@ -287,7 +287,7 @@ struct StateFlowTests {
         let open = driver.send(.hotkeyPressed(Fixture.hotkeyProbe(target, previousApp: 501)))
         #expect(Fixture.presentedViews(open).count == 1)
         let queryView = try Fixture.firstPresentedView(driver.send(.queryChanged("left half")))
-        #expect(try #require(Fixture.searchView(queryView)).selected == .leftHalf)
+        #expect(try #require(Fixture.searchView(queryView)).selected == .command(.leftHalf))
 
         let submit = driver.send(.submit)
         let expectedFrame = AXFrame(x: 0, y: 25, width: 756, height: 932)
@@ -420,8 +420,8 @@ struct StateFlowTests {
         let view = try Fixture.firstPresentedView(escaped)
         let search = try #require(Fixture.searchView(view))
         #expect(search.query == "resize")
-        #expect(search.selected == .resizeWindow)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "resize", selected: .resizeWindow)))
+        #expect(search.selected == .command(.resizeWindow))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "resize", selected: .command(.resizeWindow))))
 
         let reentered = try #require(Fixture.argumentView(try Fixture.firstPresentedView(driver.send(.submit))))
         #expect(reentered.text == "")
@@ -432,12 +432,12 @@ struct StateFlowTests {
         var driver = LauncherDriver()
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         #expect(driver.send(.argumentChanged("x")).isEmpty)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .toggleFullscreen)))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .command(.toggleFullscreen))))
 
         _ = driver.send(.queryChanged("resize"))
         _ = driver.send(.submit)
         #expect(driver.send(.queryChanged("x")).isEmpty)
-        #expect(driver.send(.highlight(.leftHalf)).isEmpty)
+        #expect(driver.send(.highlight(.command(.leftHalf))).isEmpty)
         #expect(driver.send(.moveSelection(.down)).isEmpty)
         #expect(driver.state.launcher?.mode == .argument(ArgumentState(command: .resizeWindow, returnQuery: "resize", text: "")))
 
@@ -446,7 +446,7 @@ struct StateFlowTests {
         _ = onboarding.send(.hotkeyPressed(denied))
         #expect(onboarding.send(.queryChanged("x")).isEmpty)
         #expect(onboarding.send(.argumentChanged("x")).isEmpty)
-        #expect(onboarding.send(.highlight(.leftHalf)).isEmpty)
+        #expect(onboarding.send(.highlight(.command(.leftHalf))).isEmpty)
         #expect(onboarding.send(.moveSelection(.down)).isEmpty)
         #expect(onboarding.state.launcher?.mode == .onboarding(OnboardingState()))
     }
@@ -655,13 +655,13 @@ struct StateFlowTests {
         var driver = LauncherDriver()
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let up = try Fixture.firstPresentedView(driver.send(.moveSelection(.up)))
-        #expect(try #require(Fixture.searchView(up)).selected == .previousDesktop)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .previousDesktop)))
+        #expect(try #require(Fixture.searchView(up)).selected == .command(.previousDesktop))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .command(.previousDesktop))))
         let down = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(down)).selected == .toggleFullscreen)
-        let hoverLast = try Fixture.firstPresentedView(driver.send(.highlight(.previousDesktop)))
-        #expect(try #require(Fixture.searchView(hoverLast)).selected == .previousDesktop)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .previousDesktop)))
+        #expect(try #require(Fixture.searchView(down)).selected == .command(.toggleFullscreen))
+        let hoverLast = try Fixture.firstPresentedView(driver.send(.highlight(.command(.previousDesktop))))
+        #expect(try #require(Fixture.searchView(hoverLast)).selected == .command(.previousDesktop))
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "", selected: .command(.previousDesktop))))
     }
 
     @Test func argumentResizeMatchingCurrentFrameIsNoOpAndPushesNoHistory() throws {

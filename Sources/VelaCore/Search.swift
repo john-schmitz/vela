@@ -1,5 +1,22 @@
 import Foundation
 
+public enum WebSearch {
+    public static func url(for query: String) -> URL? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "www.google.com"
+        components.path = "/search"
+        components.queryItems = [URLQueryItem(name: "q", value: trimmed)]
+        return components.url
+    }
+
+    public static func title(for query: String) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "Search the web for \"\(trimmed)\""
+    }
+}
+
 enum FuzzySearch {
     private static let locale = Locale(identifier: "en_US_POSIX")
 
@@ -38,6 +55,34 @@ enum FuzzySearch {
         }
         if command.keywords.contains(where: { normalize($0) == whole }) {
             total += 40
+        }
+        return total
+    }
+
+    static func score(query: String, application: ApplicationItem) -> Int? {
+        nameScore(query: query, name: application.name, weight: 120)
+    }
+
+    static func score(query: String, file: FileItem) -> Int? {
+        nameScore(query: query, name: file.name, weight: 100)
+    }
+
+    private static func nameScore(query: String, name: String, weight: Int) -> Int? {
+        let queryTokens = tokens(for: query)
+        guard !queryTokens.isEmpty else { return nil }
+        var total = 0
+        for token in queryTokens {
+            let score = fieldScore(token: token, in: name) * weight
+            guard score > 0 else { return nil }
+            total += score
+        }
+        let whole = wholeQuery(query)
+        guard !whole.isEmpty else { return nil }
+        let normalizedName = normalize(name)
+        if normalizedName == whole {
+            total += 120
+        } else if normalizedName.hasPrefix(whole) {
+            total += 60
         }
         return total
     }
@@ -127,11 +172,31 @@ extension CommandCatalog {
 }
 
 enum SearchResults {
-    static func sections(catalog: CommandCatalog, recents: [CommandID], query: String) -> [ResultSection] {
+    static let maxFileRows = 6
+    static let maxLocalRows = 40
+    private static let locale = Locale(identifier: "en_US_POSIX")
+
+    static func sections(
+        catalog: CommandCatalog,
+        recents: [CommandID],
+        query: String,
+        applications: [ApplicationItem] = [],
+        files: [FileItem] = []
+    ) -> [ResultSection] {
         guard !FuzzySearch.tokens(for: query).isEmpty else {
             return defaultSections(catalog: catalog, recents: recents)
         }
-        let rows = catalog.ranked(matching: query).compactMap { catalog[$0] }.map(row(for:))
+        var rows: [SearchRow] = []
+        if let result = Calculator.evaluate(query) {
+            rows.append(calculatorRow(query: query, result: result))
+        }
+        rows.append(contentsOf: localRows(catalog: catalog, query: query, applications: applications, files: files))
+        if rows.isEmpty {
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.contains(where: { $0.isLetter || $0.isNumber }) {
+                rows.append(webRow(query: trimmed))
+            }
+        }
         guard !rows.isEmpty else { return [] }
         return [ResultSection(title: nil, rows: rows)]
     }
@@ -142,7 +207,7 @@ enum SearchResults {
         for id in recents {
             guard recentRows.count < 5, !used.contains(id), let command = catalog[id] else { continue }
             used.insert(id)
-            recentRows.append(row(for: command))
+            recentRows.append(commandRow(for: command))
         }
         var sections: [ResultSection] = []
         if !recentRows.isEmpty {
@@ -151,7 +216,7 @@ enum SearchResults {
         for category in CommandCategory.allCases {
             let rows = catalog.commands
                 .filter { $0.category == category && !used.contains($0.id) }
-                .map(row(for:))
+                .map(commandRow(for:))
             if !rows.isEmpty {
                 sections.append(ResultSection(title: category.title, rows: rows))
             }
@@ -159,20 +224,168 @@ enum SearchResults {
         return sections
     }
 
-    static func flatRows(catalog: CommandCatalog, recents: [CommandID], query: String) -> [SearchRow] {
-        sections(catalog: catalog, recents: recents, query: query).flatMap(\.rows)
+    static func flatRows(
+        catalog: CommandCatalog,
+        recents: [CommandID],
+        query: String,
+        applications: [ApplicationItem] = [],
+        files: [FileItem] = []
+    ) -> [SearchRow] {
+        sections(
+            catalog: catalog,
+            recents: recents,
+            query: query,
+            applications: applications,
+            files: files
+        ).flatMap(\.rows)
     }
 
-    static func firstRowID(catalog: CommandCatalog, recents: [CommandID], query: String) -> CommandID? {
-        sections(catalog: catalog, recents: recents, query: query).first?.rows.first?.command
+    static func firstRowID(
+        catalog: CommandCatalog,
+        recents: [CommandID],
+        query: String,
+        applications: [ApplicationItem] = [],
+        files: [FileItem] = []
+    ) -> ResultID? {
+        sections(
+            catalog: catalog,
+            recents: recents,
+            query: query,
+            applications: applications,
+            files: files
+        ).first?.rows.first?.id
     }
 
-    static func row(for command: Command) -> SearchRow {
+    static func commandRow(for command: Command) -> SearchRow {
         SearchRow(
-            command: command.id,
+            id: .command(command.id),
+            kind: .command(command.id, command.category),
             title: command.title,
-            category: command.category,
-            takesArgument: command.takesArgument
+            subtitle: nil,
+            categoryTitle: command.category.title
         )
+    }
+
+    static func applicationRow(for item: ApplicationItem) -> SearchRow {
+        SearchRow(
+            id: .application(item.id),
+            kind: .application(item),
+            title: item.name,
+            subtitle: nil,
+            categoryTitle: "Application"
+        )
+    }
+
+    static func fileRow(for item: FileItem) -> SearchRow {
+        SearchRow(
+            id: .file(item.path),
+            kind: .file(item),
+            title: item.name,
+            subtitle: item.directory,
+            categoryTitle: item.isDirectory ? "Folder" : "File"
+        )
+    }
+
+    private static func calculatorRow(query: String, result: String) -> SearchRow {
+        var expression = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if expression.hasPrefix("=") {
+            expression = String(expression.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return SearchRow(
+            id: .calculator,
+            kind: .calculator(expression: expression, result: result),
+            title: result,
+            subtitle: expression,
+            categoryTitle: "Calculator"
+        )
+    }
+
+    private static func webRow(query: String) -> SearchRow {
+        SearchRow(
+            id: .webSearch,
+            kind: .webSearch(query: query),
+            title: WebSearch.title(for: query),
+            subtitle: nil,
+            categoryTitle: "Web"
+        )
+    }
+
+    private struct Candidate {
+        let row: SearchRow
+        let score: Int
+        let priority: Int
+        let name: String?
+        let identifier: String
+        let order: Int
+    }
+
+    private static func localRows(
+        catalog: CommandCatalog,
+        query: String,
+        applications: [ApplicationItem],
+        files: [FileItem]
+    ) -> [SearchRow] {
+        var candidates: [Candidate] = []
+        for (index, command) in catalog.commands.enumerated() {
+            guard let score = FuzzySearch.score(query: query, command: command) else { continue }
+            candidates.append(Candidate(
+                row: commandRow(for: command),
+                score: score,
+                priority: 0,
+                name: nil,
+                identifier: "",
+                order: index
+            ))
+        }
+        for (index, item) in applications.enumerated() {
+            guard let score = FuzzySearch.score(query: query, application: item) else { continue }
+            candidates.append(Candidate(
+                row: applicationRow(for: item),
+                score: score,
+                priority: 1,
+                name: item.name,
+                identifier: item.id,
+                order: index
+            ))
+        }
+        for (index, item) in files.enumerated() {
+            guard let score = FuzzySearch.score(query: query, file: item) else { continue }
+            candidates.append(Candidate(
+                row: fileRow(for: item),
+                score: score,
+                priority: 2,
+                name: item.name,
+                identifier: item.path,
+                order: index
+            ))
+        }
+        candidates.sort(by: ordered)
+        var rows: [SearchRow] = []
+        var fileRows = 0
+        for candidate in candidates {
+            if rows.count >= maxLocalRows { break }
+            if candidate.priority == 2 {
+                if fileRows >= maxFileRows { continue }
+                fileRows += 1
+            }
+            rows.append(candidate.row)
+        }
+        return rows
+    }
+
+    private static func ordered(_ lhs: Candidate, _ rhs: Candidate) -> Bool {
+        if lhs.score != rhs.score { return lhs.score > rhs.score }
+        if lhs.priority != rhs.priority { return lhs.priority < rhs.priority }
+        if let lhsName = lhs.name, let rhsName = rhs.name {
+            let comparison = lhsName.compare(
+                rhsName,
+                options: [.caseInsensitive],
+                range: nil,
+                locale: locale
+            )
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+            if lhs.identifier != rhs.identifier { return lhs.identifier < rhs.identifier }
+        }
+        return lhs.order < rhs.order
     }
 }

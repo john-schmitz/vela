@@ -36,17 +36,63 @@ public struct OnboardingView: Equatable, Sendable {
     }
 }
 
-public struct SearchRow: Equatable, Sendable {
-    public let command: CommandID
-    public let title: String
-    public let category: CommandCategory
-    public let takesArgument: Bool
+public struct ApplicationItem: Equatable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let path: String
+    public let bundleID: String?
 
-    public init(command: CommandID, title: String, category: CommandCategory, takesArgument: Bool) {
-        self.command = command
+    public init(id: String, name: String, path: String, bundleID: String?) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.bundleID = bundleID
+    }
+}
+
+public struct FileItem: Equatable, Hashable, Sendable {
+    public let path: String
+    public let name: String
+    public let directory: String
+    public let isDirectory: Bool
+
+    public init(path: String, name: String, directory: String, isDirectory: Bool) {
+        self.path = path
+        self.name = name
+        self.directory = directory
+        self.isDirectory = isDirectory
+    }
+}
+
+public enum ResultID: Hashable, Sendable {
+    case command(CommandID)
+    case application(String)
+    case file(String)
+    case calculator
+    case webSearch
+}
+
+public enum SearchRowKind: Equatable, Sendable {
+    case command(CommandID, CommandCategory)
+    case application(ApplicationItem)
+    case file(FileItem)
+    case calculator(expression: String, result: String)
+    case webSearch(query: String)
+}
+
+public struct SearchRow: Equatable, Sendable {
+    public let id: ResultID
+    public let kind: SearchRowKind
+    public let title: String
+    public let subtitle: String?
+    public let categoryTitle: String
+
+    public init(id: ResultID, kind: SearchRowKind, title: String, subtitle: String?, categoryTitle: String) {
+        self.id = id
+        self.kind = kind
         self.title = title
-        self.category = category
-        self.takesArgument = takesArgument
+        self.subtitle = subtitle
+        self.categoryTitle = categoryTitle
     }
 }
 
@@ -63,14 +109,14 @@ public struct ResultSection: Equatable, Sendable {
 public struct SearchView: Equatable, Sendable {
     public let query: String
     public let sections: [ResultSection]
-    public let selected: CommandID?
+    public let selected: ResultID?
     public let emptyMessage: String?
     public let hints: [String]
 
     public init(
         query: String,
         sections: [ResultSection],
-        selected: CommandID?,
+        selected: ResultID?,
         emptyMessage: String?,
         hints: [String]
     ) {
@@ -150,9 +196,9 @@ public struct OnboardingState: Equatable, Sendable {
 
 public struct SearchState: Equatable, Sendable {
     public var query: String
-    public var selected: CommandID?
+    public var selected: ResultID?
 
-    public init(query: String, selected: CommandID? = nil) {
+    public init(query: String, selected: ResultID? = nil) {
         self.query = query
         self.selected = selected
     }
