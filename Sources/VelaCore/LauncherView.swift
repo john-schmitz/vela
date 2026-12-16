@@ -64,9 +64,22 @@ public struct FileItem: Equatable, Hashable, Sendable {
     }
 }
 
+public struct SystemSettingItem: Equatable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let keywords: [String]
+
+    public init(id: String, name: String, keywords: [String] = []) {
+        self.id = id
+        self.name = name
+        self.keywords = keywords
+    }
+}
+
 public enum ResultID: Hashable, Sendable {
     case command(CommandID)
     case application(String)
+    case setting(String)
     case file(String)
     case calculator
     case webSearch
@@ -75,6 +88,7 @@ public enum ResultID: Hashable, Sendable {
 public enum SearchRowKind: Equatable, Sendable {
     case command(CommandID, CommandCategory)
     case application(ApplicationItem)
+    case setting(SystemSettingItem)
     case file(FileItem)
     case calculator(expression: String, result: String)
     case webSearch(query: String)

@@ -82,6 +82,14 @@ struct CommandStyle {
     }
 
     @MainActor
+    static var setting: CommandStyle {
+        CommandStyle(
+            symbol: Symbols.resolve("gearshape.fill", fallback: "gear"),
+            color: Color(red: 0.48, green: 0.56, blue: 0.68)
+        )
+    }
+
+    @MainActor
     private static func categoryStyle(_ category: CommandCategory) -> CommandStyle {
         switch category {
         case .window:
@@ -392,6 +400,8 @@ private struct SearchRowView: View {
             CommandIcon(style: CommandStyle.style(for: commandID, category: category), size: 30)
         case .application(let item):
             FileIcon(path: item.path)
+        case .setting:
+            CommandIcon(style: CommandStyle.setting, size: 30)
         case .file(let item):
             FileIcon(path: item.path)
         case .calculator:

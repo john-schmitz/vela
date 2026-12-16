@@ -31,3 +31,19 @@
 - [x] 6. Commit small, ordered, verified units. (Round 2 commits: core unified search, shell Spotlight wiring, review hardening; installed to /Applications/Vela.app.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Two adversarial reviewers ran on Round 2; every finding was addressed or verified, no residual blockers. Summary added to design/SPOTLIGHT.md.)
 - [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
+
+## System Settings search follow-up
+
+- [x] Read the Principles section in full. (Carried from earlier rounds.)
+- [x] 1. `how` over the affected subsystem. (Lead verified ExtensionKit settings pane discovery via `EXExtensionPointIdentifier == com.apple.Settings.extension.ui` and tested `x-apple.systempreferences:<bundleID>` opens panes; 50 panes found.)
+- [x] 2. `architect` for parallel design exploration. `architect skipped: straightforward extension of the existing ambient-row model and effect switch.` Contract in design/SETTINGS.md.
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Freeze SystemSettingItem/ResultID/row/effect API in core with tests.
+  - [x] **Independent workstreams.** Core then shell; lead handles docs, smoke verification, and install.
+  - [x] **Shared mutable state.** Lead owns Package.swift, docs, TODOS, git, /Applications install; delegates own disjoint dirs.
+  - [x] **Smallest safe decomposition.** Two sequential owners for core and shell; no parallel API race.
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner: 223 tests in isolated mirror; app owner: SettingsCatalog 49 panes, openSetting effect, gear row style, wifi screenshot; lead reviewed SettingsCatalog and screenshot.)
+- [x] 5. Verify on the matching surface. (223 tests, zero-warning debug build, signed release, preview smoke including setting.png; installed PID untouched. Manual after restart: search a pane such as wifi, dark mode, or full disk access and press Return to open System Settings.)
+- [x] 6. Commit small, ordered, verified units. (System Settings follow-up commit and /Applications install.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Not contested; lead review plus preview smoke completed; no findings blocking.)
+- [x] 8. Run Opening a PR. (skip: local-only repo, no remote)

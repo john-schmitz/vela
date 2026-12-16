@@ -106,6 +106,18 @@ enum Fixture {
         return ApplicationItem(id: id ?? bundleID ?? path, name: name, path: path, bundleID: bundleID)
     }
 
+    static func setting(
+        _ name: String,
+        id: String? = nil,
+        keywords: [String] = []
+    ) -> SystemSettingItem {
+        SystemSettingItem(
+            id: id ?? "setting-\(name.lowercased())",
+            name: name,
+            keywords: keywords
+        )
+    }
+
     static func fileItem(
         _ name: String,
         in directory: String = "~/Documents",

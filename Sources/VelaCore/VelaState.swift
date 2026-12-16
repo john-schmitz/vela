@@ -24,6 +24,7 @@ public enum VelaEvent: Equatable, Sendable {
     case hotkeyRegistered(HotkeyPreset)
     case hotkeyRegistrationFailed(HotkeyPreset, message: String)
     case applicationsUpdated([ApplicationItem])
+    case settingsPanesUpdated([SystemSettingItem])
     case fileResultsUpdated(query: String, items: [FileItem])
 }
 
@@ -34,6 +35,7 @@ public enum Effect: Equatable, Sendable {
     case showHUD(HUD)
     case openAccessibilitySettings
     case openApplication(ApplicationItem)
+    case openSetting(SystemSettingItem)
     case openFile(FileItem)
     case copyToClipboard(String)
     case openURL(URL)
@@ -59,6 +61,7 @@ public struct VelaState: Sendable {
     private var sessionLayout: DisplayLayout
     private var sessionPointer: CGPoint
     private var applications: [ApplicationItem]
+    private var settingsPanes: [SystemSettingItem]
     private var fileResults: FileResultsCache?
 
     public init(load: ConfigLoad = ConfigLoad(config: .default, warnings: [])) {
@@ -75,6 +78,7 @@ public struct VelaState: Sendable {
         sessionLayout = DisplayLayout([])
         sessionPointer = .zero
         applications = []
+        settingsPanes = []
         fileResults = nil
     }
 
@@ -118,6 +122,8 @@ public struct VelaState: Sendable {
             return [.showHUD(HUD(text: message, tone: .error, display: launcher?.display))]
         case .applicationsUpdated(let items):
             return handleApplicationsUpdated(items)
+        case .settingsPanesUpdated(let items):
+            return handleSettingsPanesUpdated(items)
         case .fileResultsUpdated(let query, let items):
             return handleFileResultsUpdated(query: query, items: items)
         }
@@ -143,6 +149,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: initialQuery,
             applications: applications,
+            settings: settingsPanes,
             files: files(for: initialQuery)
         )
         switch probe.frontmost {
@@ -232,6 +239,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: query,
             applications: applications,
+            settings: settingsPanes,
             files: files(for: query)
         )
     }
@@ -336,6 +344,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: query,
             applications: applications,
+            settings: settingsPanes,
             files: files(for: query)
         )
         session.mode = .search(state)
@@ -354,6 +363,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: state.query,
             applications: previous,
+            settings: settingsPanes,
             files: cachedFiles
         )
         let newRows = SearchResults.flatRows(
@@ -361,6 +371,36 @@ public struct VelaState: Sendable {
             recents: recents,
             query: state.query,
             applications: applications,
+            settings: settingsPanes,
+            files: cachedFiles
+        )
+        guard newRows != oldRows else { return [] }
+        state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
+        session.mode = .search(state)
+        launcher = session
+        return [.presentLauncher(view(for: session))]
+    }
+
+    private mutating func handleSettingsPanesUpdated(_ items: [SystemSettingItem]) -> [Effect] {
+        guard items != settingsPanes else { return [] }
+        let previous = settingsPanes
+        settingsPanes = items
+        guard var session = launcher, case .search(var state) = session.mode else { return [] }
+        let cachedFiles = files(for: state.query)
+        let oldRows = SearchResults.flatRows(
+            catalog: catalog,
+            recents: recents,
+            query: state.query,
+            applications: applications,
+            settings: previous,
+            files: cachedFiles
+        )
+        let newRows = SearchResults.flatRows(
+            catalog: catalog,
+            recents: recents,
+            query: state.query,
+            applications: applications,
+            settings: settingsPanes,
             files: cachedFiles
         )
         guard newRows != oldRows else { return [] }
@@ -491,6 +531,10 @@ public struct VelaState: Sendable {
             case .application(let item):
                 finishNonCommand()
                 return [.dismissLauncher(refocus: nil), .openApplication(item)]
+
+            case .setting(let item):
+                finishNonCommand()
+                return [.dismissLauncher(refocus: nil), .openSetting(item)]
 
             case .file(let item):
                 finishNonCommand()

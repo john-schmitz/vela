@@ -67,6 +67,32 @@ enum FuzzySearch {
         nameScore(query: query, name: application.name, weight: 120)
     }
 
+    static func score(query: String, setting: SystemSettingItem) -> Int? {
+        let queryTokens = tokens(for: query)
+        guard !queryTokens.isEmpty else { return nil }
+        var total = 0
+        for token in queryTokens {
+            var best = fieldScore(token: token, in: setting.name) * 120
+            for keyword in setting.keywords {
+                best = max(best, fieldScore(token: token, in: keyword) * 60)
+            }
+            guard best > 0 else { return nil }
+            total += best
+        }
+        let whole = wholeQuery(query)
+        guard !whole.isEmpty else { return nil }
+        let name = normalize(setting.name)
+        if name == whole {
+            total += 120
+        } else if name.hasPrefix(whole) {
+            total += 60
+        }
+        if setting.keywords.contains(where: { normalize($0) == whole }) {
+            total += 40
+        }
+        return total
+    }
+
     static func score(query: String, file: FileItem) -> Int? {
         nameScore(query: query, name: file.name, weight: 100)
     }
@@ -185,6 +211,7 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
+        settings: [SystemSettingItem] = [],
         files: [FileItem] = []
     ) -> [ResultSection] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -194,7 +221,13 @@ enum SearchResults {
         if let result = Calculator.evaluate(query) {
             rows.append(calculatorRow(query: query, result: result))
         }
-        rows.append(contentsOf: localRows(catalog: catalog, query: query, applications: applications, files: files))
+        rows.append(contentsOf: localRows(
+            catalog: catalog,
+            query: query,
+            applications: applications,
+            settings: settings,
+            files: files
+        ))
         if rows.isEmpty {
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.contains(where: { $0.isLetter || $0.isNumber }) {
@@ -233,6 +266,7 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
+        settings: [SystemSettingItem] = [],
         files: [FileItem] = []
     ) -> [SearchRow] {
         sections(
@@ -240,6 +274,7 @@ enum SearchResults {
             recents: recents,
             query: query,
             applications: applications,
+            settings: settings,
             files: files
         ).flatMap(\.rows)
     }
@@ -249,6 +284,7 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
+        settings: [SystemSettingItem] = [],
         files: [FileItem] = []
     ) -> ResultID? {
         sections(
@@ -256,6 +292,7 @@ enum SearchResults {
             recents: recents,
             query: query,
             applications: applications,
+            settings: settings,
             files: files
         ).first?.rows.first?.id
     }
@@ -277,6 +314,16 @@ enum SearchResults {
             title: item.name,
             subtitle: nil,
             categoryTitle: "Application"
+        )
+    }
+
+    static func settingRow(for item: SystemSettingItem) -> SearchRow {
+        SearchRow(
+            id: .setting(item.id),
+            kind: .setting(item),
+            title: item.name,
+            subtitle: nil,
+            categoryTitle: "Setting"
         )
     }
 
@@ -327,6 +374,7 @@ enum SearchResults {
         catalog: CommandCatalog,
         query: String,
         applications: [ApplicationItem],
+        settings: [SystemSettingItem],
         files: [FileItem]
     ) -> [SearchRow] {
         var candidates: [Candidate] = []
@@ -352,12 +400,23 @@ enum SearchResults {
                 order: index
             ))
         }
+        for (index, item) in settings.enumerated() {
+            guard let score = FuzzySearch.score(query: query, setting: item) else { continue }
+            candidates.append(Candidate(
+                row: settingRow(for: item),
+                score: score,
+                priority: 2,
+                name: item.name,
+                identifier: item.id,
+                order: index
+            ))
+        }
         for (index, item) in files.enumerated() {
             guard let score = FuzzySearch.score(query: query, file: item) else { continue }
             candidates.append(Candidate(
                 row: fileRow(for: item),
                 score: score,
-                priority: 2,
+                priority: 3,
                 name: item.name,
                 identifier: item.path,
                 order: index
@@ -368,7 +427,7 @@ enum SearchResults {
         var fileRows = 0
         for candidate in candidates {
             if rows.count >= maxLocalRows { break }
-            if candidate.priority == 2 {
+            if candidate.priority == 3 {
                 if fileRows >= maxFileRows { continue }
                 fileRows += 1
             }

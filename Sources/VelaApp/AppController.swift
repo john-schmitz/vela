@@ -172,6 +172,7 @@ final class AppController: NSObject {
     private func reloadApplications() {
         lastAppCatalogLoad = clock.now
         dispatch(.applicationsUpdated(AppCatalog.load()), refresh: false)
+        dispatch(.settingsPanesUpdated(SettingsCatalog.load()), refresh: false)
     }
 
     private func refreshApplicationsIfStale() {
@@ -270,6 +271,14 @@ final class AppController: NSObject {
 
         case .openApplication(let item):
             openPath(item.path, failure: "Couldn't open \(item.name).")
+
+        case .openSetting(let item):
+            let opened = URL(string: "x-apple.systempreferences:\(item.id)")
+                .map { NSWorkspace.shared.open($0) } ?? false
+            if !opened {
+                recoverFocusAfterFailedOpen()
+                hud.show(HUD(text: "Couldn't open \(item.name) in System Settings.", tone: .error, display: nil))
+            }
 
         case .openFile(let item):
             openPath(item.path, failure: "Couldn't open \(item.name).")

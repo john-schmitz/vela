@@ -253,6 +253,7 @@ struct UnifiedSearchTests {
     @Test func emptyAndWhitespaceQueriesShowOnlyCommandsEvenWithAmbientItems() {
         let catalog = CommandCatalog()
         let app = Fixture.app("Safari")
+        let setting = Fixture.setting("Wi‑Fi", id: "com.apple.wifi-settings-extension", keywords: ["wifi"])
         let file = Fixture.fileItem("notes.txt")
         for query in ["", "   "] {
             let sections = SearchResults.sections(
@@ -260,6 +261,7 @@ struct UnifiedSearchTests {
                 recents: [],
                 query: query,
                 applications: [app],
+                settings: [setting],
                 files: [file]
             )
             let rows = sections.flatMap(\.rows)

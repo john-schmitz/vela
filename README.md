@@ -39,16 +39,18 @@ A short message appears at the bottom of the display after window commands, calc
 | --- | --- | --- |
 | `2+2`, `(18*4)/3`, `50%`, `2^10`, `= 5` | Calculator row pinned first, showing the result. | Copies the result to the clipboard, returns focus to your previous app, and shows `Copied <result>`. |
 | `safari`, `notes`, `terminal` | Matching applications with their real icons. | Launches the app. |
+| `wifi`, `bluetooth`, `dark mode`, `dock`, `displays` | Matching macOS System Settings panes, with a gear tile and the `Setting` label. | Opens that pane in System Settings. |
 | `report`, `vela`, `invoice` | Matching home files and folders from the Spotlight index. | Opens the file in its default app or opens the folder in Finder. |
 | `left`, `max`, `third`, `restore` | Matching window commands as before. | Runs the window command. |
 | `zzzz` when nothing local matches | One row: `Search the web for "zzzz"`. | Opens a Google search in your default browser. |
 
 - **Applications** come from `/Applications`, `/System/Applications`, and `~/Applications`. Vela scans them at startup and refreshes the catalog before opening the launcher when it is older than 60 seconds. Vela does not list itself.
+- **System Settings panes** come from the Settings extensions installed by macOS in `/System/Library/ExtensionKit/Extensions`. Vela searches localized pane titles and aliases. For example, `dark mode` finds Appearance, `wifi` finds Wi‑Fi, and `full disk access` finds Privacy & Security. Pressing Return opens the pane directly through `x-apple.systempreferences`. Vela's own Settings window remains under the menu bar icon or `⌘,` while the launcher is open.
 - **Files and folders** are matched by name through Spotlight metadata, limited to your home folder. File lookup starts when the query has at least two characters and waits 120 ms after the last keystroke. Hidden paths, `Library`, `node_modules`, `.git`, and `Pods` are skipped. Up to 6 file rows appear in one result list of at most 40 local matches.
 - **File access permission.** macOS protects `Documents`, `Desktop`, and `Downloads`. The first file search asks for Files-and-Folders access to those three folders. Allow it once and Spotlight results include them. If you decline, file search still covers the rest of your home folder; you can change access later in **System Settings > Privacy & Security > Files and Folders**.
 - **Calculator** supports `+`, `-`, `*`, `/`, `^`, parentheses, unary signs, decimals, and postfix `%` as divide by 100. A leading `=` forces calculation mode. Results round to 10 decimal places and trim trailing zeros. There are no functions, constants, unit conversions, or currency conversions.
-- **Web search** appears only when no calculator, app, file, or window command matches and the query has at least one letter or number. It always uses Google.
-- **Ranking** puts the calculator first, then local matches by relevance. For equal scores, window commands come before applications, which come before files. Ties inside each kind keep catalog order for commands and name order for apps and files. When file results arrive, the top row becomes selected if you have not moved the selection.
+- **Web search** appears only when no calculator, window command, app, setting, or file matches and the query has at least one letter or number. It always uses Google.
+- **Ranking** puts the calculator first, then local matches by relevance. For equal scores, window commands come before applications, which come before System Settings panes, which come before files. Ties inside each kind keep catalog order for commands and name order for apps, settings, and files. When file results arrive, the top row becomes selected if you have not moved the selection.
 
 For example, typing `chr` can surface Chrome, typing `left` still surfaces `Left Half` first, and typing `2+2` shows `4` at the top. Pressing Return on `4` copies `4` and takes you back to the window you were using so you can paste it.
 
@@ -293,7 +295,7 @@ These Raycast window-management features are not part of Vela:
 
 These Spotlight features are also out of scope:
 
-- Contacts, Calendar, Mail, Messages, Reminders, Music, and System Settings panes.
+- Contacts, Calendar, Mail, Messages, Reminders, and Music.
 - Dictionary definitions, unit conversions, and currency conversions.
 - Quick Look previews, inline previews, and file management actions.
 - File search outside the home folder or searches by file content.
@@ -371,6 +373,7 @@ The architecture and design decision record live in `design/`:
 - `design/BRIEF.md` records the v1 scope and behavior policies.
 - `design/SYNTHESIS.md` is the implementation contract for window management and the shell.
 - `design/SPOTLIGHT.md` records the Round 2 Spotlight search contract.
+- `design/SETTINGS.md` records the System Settings pane search follow-up.
 - `design/REVIEW.md` records the adversarial review verdict and resolutions.
 - `design/candidate-1/design.md` and `design/candidate-2/design.md` are the two explored designs.
 - `design/RUBRIC.md` is the scoring rubric used to pick between them.
