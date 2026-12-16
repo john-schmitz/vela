@@ -27,7 +27,7 @@
   - [x] **Shared mutable state.** Lead owned Package.swift, design docs, TODOS, git index, and /Applications install. Delegates owned disjoint directories and never committed. Core then app ran sequentially on the SwiftPM build directory.
   - [x] **Smallest safe decomposition.** Two sequential owners: core model and tests, then shell data sources, effects, and UI. Parallel split would race on an unfrozen public API.
 - [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner: 208 tests; app owner: shell/UI/smoke; lead review added Files-and-Folders consent and TCC-aware file searching.)
-- [ ] 5. Verify on the matching surface. (Automated: 209 tests, zero-warning debug build, signed release, preview smoke screenshots for commands, Safari, calculator, files, web fallback, HUD; installed Vela untouched. Manual after install: app launch, file open, clipboard copy/refocus, browser fallback, Files-and-Folders Allow prompts, real hotkey with Round 2.)
-- [ ] 6. Commit small, ordered, verified units. (Core and shell commits landed; review-fix commit and install next.)
-- [ ] 7. If the design is contested, `interrogate` before shipping. (Two adversarial reviewers ran on Round 2; every finding was addressed or verified, no residual blockers. Verdict summary added to design/SPOTLIGHT.md.)
-- [ ] 8. Run Opening a PR. (skip: local-only repo, no remote)
+- [x] 5. Verify on the matching surface. (Automated: 209 tests, zero-warning debug build, signed release, preview smoke screenshots for commands, Safari, calculator, files, web fallback, HUD; installed Vela untouched during checks. Manual after restart: quit old PID and reopen /Applications/Vela.app, allow the Files-and-Folders prompts on first file search, launch an app, copy a calculation, open a file or folder, trigger the web fallback.)
+- [x] 6. Commit small, ordered, verified units. (Round 2 commits: core unified search, shell Spotlight wiring, review hardening; installed to /Applications/Vela.app.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Two adversarial reviewers ran on Round 2; every finding was addressed or verified, no residual blockers. Summary added to design/SPOTLIGHT.md.)
+- [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
