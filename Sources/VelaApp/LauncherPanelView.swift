@@ -131,7 +131,7 @@ private struct SearchResultsList: View {
                                 SearchRowView(
                                     row: row,
                                     isSelected: row.id == search.selected,
-                                    onHover: { hovering in handleHover(hovering, row: row) },
+                                    onPointerMove: { handlePointerMove(row) },
                                     onTap: { handleTap(row) }
                                 )
                                 .id(row.id)
@@ -201,8 +201,8 @@ private struct SearchResultsList: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func handleHover(_ hovering: Bool, row: SearchRow) {
-        guard hovering, row.id != search.selected else { return }
+    private func handlePointerMove(_ row: SearchRow) {
+        guard row.id != search.selected else { return }
         pendingHoverID = row.id
         send(.highlight(row.id))
     }
@@ -227,7 +227,7 @@ private struct SearchResultsList: View {
 private struct SearchRowView: View {
     let row: SearchRow
     let isSelected: Bool
-    let onHover: (Bool) -> Void
+    let onPointerMove: () -> Void
     let onTap: () -> Void
     @Environment(\.launcherDesign) private var design
 
@@ -270,7 +270,7 @@ private struct SearchRowView: View {
                 )
         )
         .contentShape(RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous))
-        .onHover(perform: onHover)
+        .background(PointerMotionObserver(onMove: onPointerMove))
         .onTapGesture(perform: onTap)
     }
 

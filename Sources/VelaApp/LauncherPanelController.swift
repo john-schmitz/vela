@@ -121,6 +121,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
     private func configurePanel() {
         panel.level = .floating
+        panel.acceptsMouseMovedEvents = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hidesOnDeactivate = false
