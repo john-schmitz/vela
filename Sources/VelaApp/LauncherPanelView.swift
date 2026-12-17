@@ -2,149 +2,18 @@ import AppKit
 import SwiftUI
 import VelaCore
 
-enum PanelTheme {
-    static let size = CGSize(width: 680, height: 420)
-    static let cornerRadius: CGFloat = 18
-    static let primaryText = Color.white.opacity(0.96)
-    static let secondaryText = Color.white.opacity(0.58)
-    static let tertiaryText = Color.white.opacity(0.40)
-    static let hairline = Color.white.opacity(0.08)
-    static let selectionFill = Color.white.opacity(0.14)
-    static let selectionStroke = Color.white.opacity(0.12)
-}
-
 @MainActor
 enum Symbols {
     private static var cache: [String: String] = [:]
 
     static func resolve(_ preferred: String, fallback: String) -> String {
-        if let cached = cache[preferred] { return cached }
+        let key = "\(preferred)\u{0}\(fallback)"
+        if let cached = cache[key] { return cached }
         let resolved = NSImage(systemSymbolName: preferred, accessibilityDescription: nil) != nil
             ? preferred
             : fallback
-        cache[preferred] = resolved
+        cache[key] = resolved
         return resolved
-    }
-}
-
-struct CommandStyle {
-    let symbol: String
-    let color: Color
-
-    @MainActor
-    static func style(for command: CommandID, category: CommandCategory?) -> CommandStyle {
-        switch command {
-        case .resizeWindow:
-            return CommandStyle(
-                symbol: Symbols.resolve("arrow.up.left.and.arrow.down.right", fallback: "rectangle"),
-                color: Color(red: 0.30, green: 0.60, blue: 1.0)
-            )
-        case .moveWindow:
-            return CommandStyle(
-                symbol: Symbols.resolve("arrow.up.and.down.and.arrow.left.and.right", fallback: "arrow.up.arrow.down"),
-                color: Color(red: 0.30, green: 0.60, blue: 1.0)
-            )
-        case .moveUp:
-            return edgeStyle("arrow.up.to.line", fallback: "arrow.up")
-        case .moveDown:
-            return edgeStyle("arrow.down.to.line", fallback: "arrow.down")
-        case .moveLeft:
-            return edgeStyle("arrow.left.to.line", fallback: "arrow.left")
-        case .moveRight:
-            return edgeStyle("arrow.right.to.line", fallback: "arrow.right")
-        default:
-            return categoryStyle(category ?? .window)
-        }
-    }
-
-    @MainActor
-    private static func edgeStyle(_ symbol: String, fallback: String) -> CommandStyle {
-        CommandStyle(
-            symbol: Symbols.resolve(symbol, fallback: fallback),
-            color: Color(red: 0.20, green: 0.72, blue: 0.78)
-        )
-    }
-
-    @MainActor
-    static var calculator: CommandStyle {
-        CommandStyle(
-            symbol: Symbols.resolve("plus.forwardslash.minus", fallback: Symbols.resolve("function", fallback: "plusminus")),
-            color: Color(red: 0.13, green: 0.68, blue: 0.62)
-        )
-    }
-
-    @MainActor
-    static var web: CommandStyle {
-        CommandStyle(
-            symbol: Symbols.resolve("globe", fallback: "network"),
-            color: Color(red: 0.26, green: 0.55, blue: 0.98)
-        )
-    }
-
-    @MainActor
-    static var setting: CommandStyle {
-        CommandStyle(
-            symbol: Symbols.resolve("gearshape.fill", fallback: "gear"),
-            color: Color(red: 0.48, green: 0.56, blue: 0.68)
-        )
-    }
-
-    @MainActor
-    private static func categoryStyle(_ category: CommandCategory) -> CommandStyle {
-        switch category {
-        case .window:
-            return CommandStyle(
-                symbol: Symbols.resolve("macwindow", fallback: "rectangle"),
-                color: Color(red: 0.30, green: 0.62, blue: 1.0)
-            )
-        case .halves:
-            return CommandStyle(
-                symbol: Symbols.resolve("rectangle.split.2x1", fallback: "rectangle"),
-                color: Color(red: 0.45, green: 0.50, blue: 0.98)
-            )
-        case .edges:
-            return edgeStyle("arrow.up.to.line", fallback: "arrow.up")
-        case .thirds:
-            return CommandStyle(
-                symbol: Symbols.resolve("rectangle.split.3x1", fallback: "rectangle.split.2x1"),
-                color: Color(red: 0.25, green: 0.74, blue: 0.52)
-            )
-        case .fourths:
-            return CommandStyle(
-                symbol: Symbols.resolve("square.split.2x1", fallback: "rectangle.split.2x1"),
-                color: Color(red: 0.96, green: 0.60, blue: 0.24)
-            )
-        case .quarters:
-            return CommandStyle(
-                symbol: Symbols.resolve("square.grid.2x2", fallback: "square.grid.2x2"),
-                color: Color(red: 0.94, green: 0.42, blue: 0.60)
-            )
-        case .sixths:
-            return CommandStyle(
-                symbol: Symbols.resolve("square.grid.3x2", fallback: "square.grid.2x2"),
-                color: Color(red: 0.64, green: 0.46, blue: 0.95)
-            )
-        case .displays:
-            return CommandStyle(
-                symbol: Symbols.resolve("display", fallback: "desktopcomputer"),
-                color: Color(red: 0.20, green: 0.66, blue: 0.94)
-            )
-        case .windows:
-            return CommandStyle(
-                symbol: Symbols.resolve("macwindow.on.rectangle", fallback: "rectangle.on.rectangle"),
-                color: Color(red: 0.95, green: 0.70, blue: 0.25)
-            )
-        case .spaces:
-            return CommandStyle(
-                symbol: Symbols.resolve("square.stack.3d.up", fallback: "square.stack"),
-                color: Color(red: 0.52, green: 0.48, blue: 0.96)
-            )
-        case .custom:
-            return CommandStyle(
-                symbol: Symbols.resolve("wand.and.stars", fallback: "star"),
-                color: Color(red: 0.96, green: 0.76, blue: 0.30)
-            )
-        }
     }
 }
 
@@ -174,21 +43,23 @@ struct VisualEffectView: NSViewRepresentable {
 struct LauncherPanelView: View {
     let view: LauncherView
     let warningCount: Int
+    let design: LauncherDesign
     let send: (VelaEvent) -> Void
     let recheck: () -> Void
 
     var body: some View {
         content
-            .frame(width: PanelTheme.size.width, height: PanelTheme.size.height)
+            .frame(width: design.panel.width, height: design.panel.height)
             .background(
-                RoundedRectangle(cornerRadius: PanelTheme.cornerRadius, style: .continuous)
-                    .fill(Color.black.opacity(0.18))
+                RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous)
+                    .fill(design.panel.fill.swiftUIColor)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: PanelTheme.cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
+                RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous)
+                    .strokeBorder(design.panel.border.color.swiftUIColor, lineWidth: design.panel.border.width)
             )
-            .clipShape(RoundedRectangle(cornerRadius: PanelTheme.cornerRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous))
+            .environment(\.launcherDesign, design)
     }
 
     @ViewBuilder
@@ -213,24 +84,24 @@ private struct SearchLayout: View {
     let search: SearchView
     let warningCount: Int
     let send: (VelaEvent) -> Void
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: Symbols.resolve("magnifyingglass", fallback: "magnifyingglass"))
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.55))
+            HStack(spacing: design.search.spacing) {
+                Image(systemName: Symbols.resolve(design.search.iconSymbol, fallback: LauncherDesign.default.search.iconSymbol))
+                    .font(design.search.iconStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.searchIcon.swiftUIColor)
                 CommandTextField(
                     text: search.query,
                     placeholder: "Search apps, files, and commands",
-                    fontSize: 22,
                     onChange: { send(.queryChanged($0)) }
                 )
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
+                .frame(height: design.input.height)
             }
-            .padding(.horizontal, 22)
-            .frame(height: 62)
+            .padding(.horizontal, design.search.horizontalPadding)
+            .frame(height: design.search.headerHeight)
             .id("search")
             Hairline()
             SearchResultsList(search: search, send: send)
@@ -243,6 +114,7 @@ private struct SearchResultsList: View {
     let search: SearchView
     let send: (VelaEvent) -> Void
     @State private var pendingHoverID: ResultID?
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
         if let message = search.emptyMessage {
@@ -266,9 +138,9 @@ private struct SearchResultsList: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, design.results.list.horizontalPadding)
+                    .padding(.top, design.results.list.topPadding)
+                    .padding(.bottom, design.results.list.bottomPadding)
                 }
                 .onAppear {
                     scroll(proxy, to: search.selected, animated: false)
@@ -299,29 +171,31 @@ private struct SearchResultsList: View {
     }
 
     private func sectionHeader(_ title: String, isFirst: Bool) -> some View {
-        Text(title.uppercased())
-            .font(.system(size: 11, weight: .semibold))
-            .kerning(0.9)
-            .foregroundStyle(PanelTheme.tertiaryText)
-            .padding(.leading, 12)
-            .padding(.top, isFirst ? 4 : 12)
-            .padding(.bottom, 5)
+        let header = design.results.sectionHeader
+        return Text(title.uppercased())
+            .font(header.style.swiftUIFont)
+            .kerning(header.tracking)
+            .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
+            .padding(.leading, header.leadingPadding)
+            .padding(.top, isFirst ? header.firstTopPadding : header.topPadding)
+            .padding(.bottom, header.bottomPadding)
     }
 
     private func emptyState(_ message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: Symbols.resolve("magnifyingglass", fallback: "magnifyingglass"))
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.26))
+        let empty = design.results.empty
+        return VStack(spacing: empty.spacing) {
+            Image(systemName: Symbols.resolve(empty.iconSymbol, fallback: LauncherDesign.default.results.empty.iconSymbol))
+                .font(empty.iconStyle.swiftUIFont)
+                .foregroundStyle(design.palette.emptyIcon.swiftUIColor)
             Text(message)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .font(empty.titleStyle.swiftUIFont)
+                .foregroundStyle(design.palette.emptyTitle.swiftUIColor)
                 .multilineTextAlignment(.center)
             Text("Try \"safari\", \"left\", or \"2+2\".")
-                .font(.system(size: 12.5))
-                .foregroundStyle(PanelTheme.tertiaryText)
+                .font(empty.hintStyle.swiftUIFont)
+                .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, empty.horizontalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -353,42 +227,47 @@ private struct SearchRowView: View {
     let isSelected: Bool
     let onHover: (Bool) -> Void
     let onTap: () -> Void
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
-        HStack(spacing: 12) {
+        let rowDesign = design.results.row
+        HStack(spacing: rowDesign.spacing) {
             icon
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: rowDesign.textSpacing) {
                 Text(row.title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(isSelected ? 0.98 : 0.86))
+                    .font(rowDesign.titleStyle.swiftUIFont)
+                    .foregroundStyle((isSelected ? design.palette.rowTitleSelected : design.palette.rowTitle).swiftUIColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let subtitle = row.subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11.5, weight: .regular))
-                        .foregroundStyle(Color.white.opacity(isSelected ? 0.62 : 0.46))
+                        .font(rowDesign.subtitleStyle.swiftUIFont)
+                        .foregroundStyle((isSelected ? design.palette.rowSubtitleSelected : design.palette.rowSubtitle).swiftUIColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(row.categoryTitle)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(isSelected ? 0.68 : 0.40))
+                .font(rowDesign.metaStyle.swiftUIFont)
+                .foregroundStyle((isSelected ? design.palette.rowMetaSelected : design.palette.rowMeta).swiftUIColor)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 50)
+        .padding(.horizontal, rowDesign.horizontalPadding)
+        .frame(height: rowDesign.height)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? PanelTheme.selectionFill : Color.clear)
+            RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous)
+                .fill(isSelected ? design.palette.selectionFill.swiftUIColor : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? PanelTheme.selectionStroke : Color.clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous)
+                .strokeBorder(
+                    isSelected ? design.palette.selectionStroke.swiftUIColor : Color.clear,
+                    lineWidth: rowDesign.selectionStrokeWidth
+                )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous))
         .onHover(perform: onHover)
         .onTapGesture(perform: onTap)
     }
@@ -397,17 +276,33 @@ private struct SearchRowView: View {
     private var icon: some View {
         switch row.kind {
         case .command(let commandID, let category):
-            CommandIcon(style: CommandStyle.style(for: commandID, category: category), size: 30)
+            CommandIcon(
+                accent: design.commands.accent(for: commandID, category: category),
+                fallback: LauncherDesign.default.commands.accent(for: commandID, category: category),
+                size: design.icons.size
+            )
         case .application(let item):
-            FileIcon(path: item.path)
+            FileIcon(path: item.path, size: design.icons.size)
         case .setting:
-            CommandIcon(style: CommandStyle.setting, size: 30)
+            CommandIcon(
+                accent: design.commands.setting,
+                fallback: LauncherDesign.default.commands.setting,
+                size: design.icons.size
+            )
         case .file(let item):
-            FileIcon(path: item.path)
+            FileIcon(path: item.path, size: design.icons.size)
         case .calculator:
-            CommandIcon(style: CommandStyle.calculator, size: 30)
+            CommandIcon(
+                accent: design.commands.calculator,
+                fallback: LauncherDesign.default.commands.calculator,
+                size: design.icons.size
+            )
         case .webSearch:
-            CommandIcon(style: CommandStyle.web, size: 30)
+            CommandIcon(
+                accent: design.commands.web,
+                fallback: LauncherDesign.default.commands.web,
+                size: design.icons.size
+            )
         }
     }
 }
@@ -444,28 +339,39 @@ private struct FileIcon: View {
 }
 
 struct CommandIcon: View {
-    let style: CommandStyle
-    var size: CGFloat = 30
+    let accent: CommandAccentDesign
+    let fallback: CommandAccentDesign
+    let size: CGFloat
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
-        let radius = size * 0.27
+        let radius = size * design.icons.cornerRadiusRatio
+        let color = accent.color.swiftUIColor
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [style.color.opacity(0.98), style.color.opacity(0.70)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        colors: [
+                            color.opacity(design.icons.gradientStartOpacity),
+                            color.opacity(design.icons.gradientEndOpacity)
+                        ],
+                        startPoint: design.icons.gradientFrom.unitPoint,
+                        endPoint: design.icons.gradientTo.unitPoint
                     )
                 )
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75)
-            Image(systemName: style.symbol)
-                .font(.system(size: size * 0.47, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .strokeBorder(design.icons.borderColor.swiftUIColor, lineWidth: design.icons.borderWidth)
+            Image(systemName: Symbols.resolve(accent.symbol, fallback: fallback.symbol))
+                .font(design.icons.symbolWeight.swiftUIFont(size: size * design.icons.symbolScale))
+                .foregroundStyle(design.icons.symbolColor.swiftUIColor)
         }
         .frame(width: size, height: size)
-        .shadow(color: Color.black.opacity(0.22), radius: 2, y: 1)
+        .shadow(
+            color: design.icons.shadow.color.swiftUIColor,
+            radius: design.icons.shadow.radius,
+            x: 0,
+            y: design.icons.shadow.offsetY
+        )
     }
 }
 
@@ -475,42 +381,43 @@ private struct ArgumentLayout: View {
     let argument: ArgumentView
     let warningCount: Int
     let send: (VelaEvent) -> Void
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
-        let style = CommandStyle.style(for: argument.command, category: nil)
+        let accent = design.commands.accent(for: argument.command, category: nil)
+        let fallback = LauncherDesign.default.commands.accent(for: argument.command, category: nil)
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                CommandIcon(style: style, size: 30)
+            HStack(spacing: design.argument.headerSpacing) {
+                CommandIcon(accent: accent, fallback: fallback, size: design.icons.size)
                 CommandTextField(
                     text: argument.text,
                     placeholder: argument.placeholder,
-                    fontSize: 22,
                     onChange: { send(.argumentChanged($0)) }
                 )
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
+                .frame(height: design.input.height)
             }
-            .padding(.horizontal, 22)
-            .frame(height: 62)
+            .padding(.horizontal, design.argument.headerHorizontalPadding)
+            .frame(height: design.argument.headerHeight)
             .id("argument-\(argument.command.rawValue)")
             Hairline()
             VStack(alignment: .leading, spacing: 0) {
                 Text(argument.title)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(PanelTheme.primaryText)
+                    .font(design.argument.titleStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.primaryText.swiftUIColor)
                 Text(argument.prompt)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(PanelTheme.secondaryText)
-                    .padding(.top, 6)
-                Spacer(minLength: 16)
+                    .font(design.argument.promptStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.secondaryText.swiftUIColor)
+                    .padding(.top, design.argument.promptTopPadding)
+                Spacer(minLength: design.argument.spacerMinLength)
                 ArgumentFeedbackView(
                     feedback: argument.feedback,
                     validCaption: caption(for: argument.command)
                 )
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 22)
-            .padding(.bottom, 20)
+            .padding(.horizontal, design.argument.bodyHorizontalPadding)
+            .padding(.top, design.argument.bodyTopPadding)
+            .padding(.bottom, design.argument.bodyBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             HintFooter(hints: argument.hints, warningCount: warningCount)
         }
@@ -528,57 +435,64 @@ private struct ArgumentLayout: View {
 private struct ArgumentFeedbackView: View {
     let feedback: ArgumentFeedback
     let validCaption: String?
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
+        let feedbackDesign = design.argument.feedback
+        let defaultFeedback = LauncherDesign.default.argument.feedback
         switch feedback {
         case .empty:
-            HStack(spacing: 8) {
-                Image(systemName: Symbols.resolve("info.circle", fallback: "info.circle"))
-                    .font(.system(size: 13, weight: .medium))
+            HStack(spacing: feedbackDesign.infoSpacing) {
+                Image(systemName: Symbols.resolve(feedbackDesign.infoSymbol, fallback: defaultFeedback.infoSymbol))
+                    .font(feedbackDesign.infoStyle.swiftUIFont)
                 Text("Type a value, then press Return.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(feedbackDesign.infoTextStyle.swiftUIFont)
             }
-            .foregroundStyle(PanelTheme.tertiaryText)
-            .padding(.vertical, 4)
+            .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
+            .padding(.vertical, feedbackDesign.infoVerticalPadding)
         case .valid(let preview):
             card(
-                icon: Symbols.resolve("checkmark.circle.fill", fallback: "checkmark.circle"),
+                icon: Symbols.resolve(feedbackDesign.validSymbol, fallback: defaultFeedback.validSymbol),
                 text: preview,
                 trailing: validCaption,
-                tint: Color(red: 0.34, green: 0.84, blue: 0.56)
+                tint: feedbackDesign.validColor.swiftUIColor
             )
         case .invalid(let message):
             card(
-                icon: Symbols.resolve("exclamationmark.triangle.fill", fallback: "exclamationmark.triangle"),
+                icon: Symbols.resolve(feedbackDesign.invalidSymbol, fallback: defaultFeedback.invalidSymbol),
                 text: message,
                 trailing: nil,
-                tint: Color(red: 1.0, green: 0.46, blue: 0.42)
+                tint: feedbackDesign.invalidColor.swiftUIColor
             )
         }
     }
 
     private func card(icon: String, text: String, trailing: String?, tint: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        let feedbackDesign = design.argument.feedback
+        return HStack(alignment: .firstTextBaseline, spacing: feedbackDesign.cardSpacing) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(feedbackDesign.cardIconStyle.swiftUIFont)
                 .foregroundStyle(tint)
             Text(text)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.95))
+                .font(feedbackDesign.cardTextStyle.swiftUIFont)
+                .foregroundStyle(feedbackDesign.textColor.swiftUIColor)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            Spacer(minLength: feedbackDesign.cardTrailingSpacing)
             if let trailing {
                 Text(trailing)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .font(feedbackDesign.cardTrailingStyle.swiftUIFont)
+                    .foregroundStyle(feedbackDesign.trailingColor.swiftUIColor)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.13)))
+        .padding(.horizontal, feedbackDesign.cardHorizontalPadding)
+        .padding(.vertical, feedbackDesign.cardVerticalPadding)
+        .background(
+            RoundedRectangle(cornerRadius: feedbackDesign.cardCornerRadius, style: .continuous)
+                .fill(tint.opacity(feedbackDesign.cardFillOpacity))
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(tint.opacity(0.30), lineWidth: 1)
+            RoundedRectangle(cornerRadius: feedbackDesign.cardCornerRadius, style: .continuous)
+                .strokeBorder(tint.opacity(feedbackDesign.cardStrokeOpacity), lineWidth: feedbackDesign.cardStrokeWidth)
         )
     }
 }
@@ -590,6 +504,7 @@ private struct OnboardingLayout: View {
     let warningCount: Int
     let send: (VelaEvent) -> Void
     let recheck: () -> Void
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
         VStack(spacing: 0) {
@@ -597,164 +512,194 @@ private struct OnboardingLayout: View {
                 Spacer(minLength: 0)
                 iconTile
                 Text(onboarding.title)
-                    .font(.system(size: 25, weight: .bold))
-                    .foregroundStyle(PanelTheme.primaryText)
-                    .padding(.top, 18)
+                    .font(design.onboarding.titleStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.primaryText.swiftUIColor)
+                    .padding(.top, design.onboarding.titleTopPadding)
                 Text(onboarding.message)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(Color.white.opacity(0.64))
+                    .font(design.onboarding.messageStyle.swiftUIFont)
+                    .foregroundStyle(design.onboarding.messageColor.swiftUIColor)
                     .multilineTextAlignment(.center)
-                    .lineSpacing(2)
+                    .lineSpacing(design.onboarding.messageLineSpacing)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 470)
-                    .padding(.top, 8)
+                    .frame(maxWidth: design.onboarding.messageMaxWidth)
+                    .padding(.top, design.onboarding.messageTopPadding)
                 buttons
-                    .padding(.top, 22)
+                    .padding(.top, design.onboarding.buttonsTopPadding)
                 if let footnote = onboarding.footnote {
                     footnoteView(footnote)
-                        .padding(.top, 16)
+                        .padding(.top, design.onboarding.footnoteTopPadding)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, design.onboarding.horizontalPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HintFooter(hints: onboarding.hints, warningCount: warningCount)
         }
     }
 
     private var iconTile: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.34, green: 0.62, blue: 1.0),
-                            Color(red: 0.42, green: 0.42, blue: 0.96)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-            Image(systemName: Symbols.resolve("rectangle.split.2x1", fallback: "macwindow"))
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Color.white)
+        let onboardingDesign = design.onboarding
+        return ZStack {
+            RoundedRectangle(cornerRadius: onboardingDesign.iconCornerRadius, style: .continuous)
+                .fill(onboardingDesign.iconGradient.linearGradient)
+            RoundedRectangle(cornerRadius: onboardingDesign.iconCornerRadius, style: .continuous)
+                .strokeBorder(onboardingDesign.iconBorder.color.swiftUIColor, lineWidth: onboardingDesign.iconBorder.width)
+            Image(systemName: Symbols.resolve(onboardingDesign.iconSymbol, fallback: LauncherDesign.default.onboarding.iconSymbol))
+                .font(onboardingDesign.iconSymbolStyle.swiftUIFont)
+                .foregroundStyle(design.icons.symbolColor.swiftUIColor)
         }
-        .frame(width: 68, height: 68)
-        .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+        .frame(width: onboardingDesign.iconSize, height: onboardingDesign.iconSize)
+        .shadow(
+            color: onboardingDesign.iconShadow.color.swiftUIColor,
+            radius: onboardingDesign.iconShadow.radius,
+            x: 0,
+            y: onboardingDesign.iconShadow.offsetY
+        )
+    }
+
+    @ViewBuilder
+    private func buttonFill<S: ShapeStyle>(_ fill: S) -> some View {
+        switch design.onboarding.buttonShape {
+        case .capsule:
+            Capsule().fill(fill)
+        case .rounded:
+            RoundedRectangle(cornerRadius: design.onboarding.buttonCornerRadius, style: .continuous)
+                .fill(fill)
+        }
+    }
+
+    @ViewBuilder
+    private func buttonStroke(_ color: Color, lineWidth: CGFloat) -> some View {
+        switch design.onboarding.buttonShape {
+        case .capsule:
+            Capsule().strokeBorder(color, lineWidth: lineWidth)
+        case .rounded:
+            RoundedRectangle(cornerRadius: design.onboarding.buttonCornerRadius, style: .continuous)
+                .strokeBorder(color, lineWidth: lineWidth)
+        }
     }
 
     private var buttons: some View {
-        HStack(spacing: 12) {
+        let onboardingDesign = design.onboarding
+        return HStack(spacing: onboardingDesign.buttonSpacing) {
             Button(action: { send(.submit) }) {
                 Text(onboarding.primaryButton)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(
-                        Capsule().fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.28, green: 0.54, blue: 1.0),
-                                    Color(red: 0.34, green: 0.42, blue: 0.96)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                    .font(onboardingDesign.buttonStyle.swiftUIFont)
+                    .foregroundStyle(onboardingDesign.primaryButtonTextColor.swiftUIColor)
+                    .padding(.horizontal, onboardingDesign.buttonHorizontalPadding)
+                    .padding(.vertical, onboardingDesign.buttonVerticalPadding)
+                    .background(buttonFill(onboardingDesign.primaryGradient.linearGradient))
+                    .overlay(
+                        buttonStroke(
+                            onboardingDesign.primaryBorder.color.swiftUIColor,
+                            lineWidth: onboardingDesign.primaryBorder.width
                         )
                     )
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.25), radius: 4, y: 2)
+                    .shadow(
+                        color: onboardingDesign.primaryShadow.color.swiftUIColor,
+                        radius: onboardingDesign.primaryShadow.radius,
+                        x: 0,
+                        y: onboardingDesign.primaryShadow.offsetY
+                    )
             }
             .buttonStyle(.plain)
 
             Button(action: recheck) {
                 Text(onboarding.recheckButton)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(Color.white.opacity(0.12)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    .font(onboardingDesign.buttonStyle.swiftUIFont)
+                    .foregroundStyle(onboardingDesign.secondaryButtonTextColor.swiftUIColor)
+                    .padding(.horizontal, onboardingDesign.buttonHorizontalPadding)
+                    .padding(.vertical, onboardingDesign.buttonVerticalPadding)
+                    .background(buttonFill(onboardingDesign.secondaryButtonFill.swiftUIColor))
+                    .overlay(
+                        buttonStroke(
+                            onboardingDesign.secondaryBorder.color.swiftUIColor,
+                            lineWidth: onboardingDesign.secondaryBorder.width
+                        )
+                    )
             }
             .buttonStyle(.plain)
         }
     }
 
     private func footnoteView(_ footnote: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: Symbols.resolve("info.circle.fill", fallback: "info.circle"))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(Color.orange.opacity(0.92))
+        let onboardingDesign = design.onboarding
+        return HStack(alignment: .firstTextBaseline, spacing: onboardingDesign.footnoteSpacing) {
+            Image(systemName: Symbols.resolve(onboardingDesign.footnoteSymbol, fallback: LauncherDesign.default.onboarding.footnoteSymbol))
+                .font(onboardingDesign.footnoteIconStyle.swiftUIFont)
+                .foregroundStyle(onboardingDesign.footnoteIconColor.swiftUIColor)
             Text(footnote)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.68))
+                .font(onboardingDesign.footnoteTextStyle.swiftUIFont)
+                .foregroundStyle(onboardingDesign.footnoteTextColor.swiftUIColor)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: 470, alignment: .leading)
+        .frame(maxWidth: onboardingDesign.footnoteMaxWidth, alignment: .leading)
     }
 }
 
 // MARK: - Shared chrome
 
 private struct Hairline: View {
+    @Environment(\.launcherDesign) private var design
+
     var body: some View {
         Rectangle()
-            .fill(PanelTheme.hairline)
-            .frame(height: 1)
+            .fill(design.palette.hairline.swiftUIColor)
+            .frame(height: design.palette.hairlineThickness)
     }
 }
 
 private struct HintFooter: View {
     let hints: [String]
     let warningCount: Int
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
         VStack(spacing: 0) {
             Hairline()
-            HStack(spacing: 14) {
+            HStack(spacing: design.footer.spacing) {
                 ForEach(hints, id: \.self) { hint in
                     HintBadge(hint: hint)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: design.footer.minimumSpacer)
                 if warningCount > 0 {
-                    HStack(spacing: 5) {
-                        Image(systemName: Symbols.resolve("exclamationmark.triangle.fill", fallback: "exclamationmark.triangle"))
-                            .font(.system(size: 10.5, weight: .semibold))
+                    HStack(spacing: design.footer.warning.spacing) {
+                        Image(systemName: Symbols.resolve(design.footer.warning.iconSymbol, fallback: LauncherDesign.default.footer.warning.iconSymbol))
+                            .font(design.footer.warning.iconStyle.swiftUIFont)
                         Text("\(warningCount) config warning\(warningCount == 1 ? "" : "s")")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(design.footer.warning.textStyle.swiftUIFont)
                     }
-                    .foregroundStyle(Color.orange.opacity(0.9))
+                    .foregroundStyle(design.palette.warning.swiftUIColor)
                 }
             }
-            .padding(.horizontal, 18)
-            .frame(height: 36)
+            .padding(.horizontal, design.footer.horizontalPadding)
+            .frame(height: design.footer.height)
         }
     }
 }
 
 private struct HintBadge: View {
     let hint: String
+    @Environment(\.launcherDesign) private var design
 
     var body: some View {
         let parts = hint.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
-        HStack(spacing: 5) {
+        let badge = design.footer.badge
+        return HStack(spacing: badge.spacing) {
             Text(parts.first ?? hint)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.76))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1.5)
+                .font(badge.keyStyle.swiftUIFont)
+                .foregroundStyle(design.palette.hintKey.swiftUIColor)
+                .padding(.horizontal, badge.keyHorizontalPadding)
+                .padding(.vertical, badge.keyVerticalPadding)
                 .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color.white.opacity(0.11))
+                    RoundedRectangle(cornerRadius: badge.keyCornerRadius, style: .continuous)
+                        .fill(design.palette.hintKeyFill.swiftUIColor)
                 )
             if parts.count > 1 {
                 Text(parts[1])
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.50))
+                    .font(badge.textStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.hintText.swiftUIColor)
             }
         }
     }
@@ -765,8 +710,8 @@ private struct HintBadge: View {
 struct CommandTextField: NSViewRepresentable {
     let text: String
     let placeholder: String
-    let fontSize: CGFloat
     let onChange: (String) -> Void
+    @Environment(\.launcherDesign) private var design
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onChange: onChange)
@@ -786,11 +731,9 @@ struct CommandTextField: NSViewRepresentable {
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         field.cell?.truncatesLastVisibleLine = true
-        field.textColor = .white
-        field.font = Self.font(size: fontSize)
+        field.apply(CommandTextFieldStyle(design), placeholder: placeholder)
         field.alignment = .left
         field.stringValue = text
-        field.placeholderAttributedString = Self.placeholder(placeholder, fontSize: fontSize)
         field.delegate = context.coordinator
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -807,28 +750,10 @@ struct CommandTextField: NSViewRepresentable {
         if field.stringValue != text {
             field.stringValue = text
         }
-        let font = Self.font(size: fontSize)
-        if field.font != font {
-            field.font = font
+        let style = CommandTextFieldStyle(design)
+        if field.style != style || field.placeholderText != placeholder {
+            field.apply(style, placeholder: placeholder)
         }
-        let placeholder = Self.placeholder(self.placeholder, fontSize: fontSize)
-        if field.placeholderAttributedString != placeholder {
-            field.placeholderAttributedString = placeholder
-        }
-    }
-
-    private static func font(size: CGFloat) -> NSFont {
-        NSFont.systemFont(ofSize: size, weight: .medium)
-    }
-
-    private static func placeholder(_ text: String, fontSize: CGFloat) -> NSAttributedString {
-        NSAttributedString(
-            string: text,
-            attributes: [
-                .font: font(size: fontSize),
-                .foregroundColor: NSColor.white.withAlphaComponent(0.30)
-            ]
-        )
     }
 
     private static func focus(_ field: NSTextField, in window: NSWindow) {
@@ -851,15 +776,39 @@ struct CommandTextField: NSViewRepresentable {
 }
 
 final class CommandTextFieldView: NSTextField {
+    private(set) var style: CommandTextFieldStyle?
+    private(set) var placeholderText = ""
+
+    func apply(_ style: CommandTextFieldStyle, placeholder: String) {
+        self.style = style
+        placeholderText = placeholder
+        font = style.font
+        textColor = style.textColor
+        placeholderAttributedString = NSAttributedString(
+            string: placeholder,
+            attributes: [
+                .font: style.font,
+                .foregroundColor: style.placeholderColor
+            ]
+        )
+        if let editor = currentEditor() as? NSTextView {
+            Self.applyEditor(style, to: editor)
+        }
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
-        if let editor = currentEditor() as? NSTextView {
-            editor.insertionPointColor = .white
-            editor.selectedTextAttributes = [
-                .backgroundColor: NSColor(calibratedRed: 0.30, green: 0.52, blue: 0.98, alpha: 0.55),
-                .foregroundColor: NSColor.white
-            ]
+        if let editor = currentEditor() as? NSTextView, let style {
+            Self.applyEditor(style, to: editor)
         }
         return true
+    }
+
+    private static func applyEditor(_ style: CommandTextFieldStyle, to editor: NSTextView) {
+        editor.insertionPointColor = style.caretColor
+        editor.selectedTextAttributes = [
+            .backgroundColor: style.selectionFill,
+            .foregroundColor: style.selectionText
+        ]
     }
 }

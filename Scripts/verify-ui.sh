@@ -42,7 +42,7 @@ trap cleanup EXIT
 
 launch_preview() {
   stop_preview
-  open -n "$PWD/$PREVIEW" --args --ui-test
+  open -n "$PWD/$PREVIEW" --args --ui-test --config "$PWD/$OUT/preview-config.json"
   for _ in $(seq 1 40); do
     pgrep -f "$PREVIEW_EXEC_PATTERN" >/dev/null 2>&1 && return 0
     sleep 0.1
@@ -87,6 +87,7 @@ capture_query() {
 stop_preview
 rm -rf "$OUT" "$PREVIEW"
 mkdir -p "$OUT"
+rm -f "$OUT/preview-config.json" "$OUT/preview-config.json.bak"
 "$SWIFTC" -sdk "$SDK" Scripts/window-probe.swift -o "$OUT/window-probe"
 
 make app >"$OUT/build.log"

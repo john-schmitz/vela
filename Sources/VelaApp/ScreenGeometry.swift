@@ -51,25 +51,6 @@ enum ScreenGeometry {
             ?? NSScreen.screens.first
     }
 
-    /// Horizontally centered in the screen's visible frame, top edge about 16% down, clamped to stay visible.
-    static func panelOrigin(size: CGSize, on screen: NSScreen) -> CGPoint {
-        let visible = screen.visibleFrame
-        let x = clampedOrigin(
-            desired: visible.midX - size.width / 2,
-            size: size.width,
-            lower: visible.minX,
-            upper: visible.maxX
-        )
-        let top = visible.maxY - visible.height * 0.16
-        let y = clampedOrigin(
-            desired: top - size.height,
-            size: size.height,
-            lower: visible.minY,
-            upper: visible.maxY
-        )
-        return CGPoint(x: x, y: y)
-    }
-
     /// Bottom-center of the screen's visible frame, with room for the transparent HUD canvas.
     static func hudOrigin(canvasSize: CGSize, on screen: NSScreen) -> CGPoint {
         let visible = screen.visibleFrame

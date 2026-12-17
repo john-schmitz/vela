@@ -3,11 +3,26 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: AppController?
+    private var designLabController: DesignLabController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         if let other = otherRunningInstance() {
             _ = other.activate(options: [.activateAllWindows])
             exit(0)
+        }
+        let options = LaunchOptions.parse(CommandLine.arguments)
+        if let lab = options.designLab {
+            let labController = DesignLabController(
+                inputURL: lab.inputURL,
+                workURL: lab.workURL,
+                outputURL: lab.outputURL
+            )
+            designLabController = labController
+            Task { @MainActor in
+                let code = await labController.run()
+                exit(code)
+            }
+            return
         }
         let controller = AppController()
         self.controller = controller

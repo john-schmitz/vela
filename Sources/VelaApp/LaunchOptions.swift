@@ -1,0 +1,74 @@
+import Foundation
+
+struct DesignLabLaunch: Equatable {
+    let inputURL: URL
+    let workURL: URL
+    let outputURL: URL
+}
+
+struct LaunchOptions: Equatable {
+    var uiTestPreview = false
+    var uiTestArgument: String?
+    var configFile: URL?
+    var designLab: DesignLabLaunch?
+
+    static func parse(_ arguments: [String]) -> LaunchOptions {
+        var options = LaunchOptions()
+        let args = Array(arguments.dropFirst())
+        var index = 0
+        var labInput: URL?
+        var labWork: URL?
+        var labOutput: URL?
+        while index < args.count {
+            let argument = args[index]
+            switch argument {
+            case "--ui-test":
+                options.uiTestPreview = true
+            case "--ui-test-argument":
+                if index + 1 < args.count {
+                    options.uiTestArgument = args[index + 1]
+                    index += 1
+                }
+            case "--config":
+                if index + 1 < args.count {
+                    options.configFile = fileURL(args[index + 1])
+                    index += 1
+                }
+            case "--design-lab":
+                if index + 1 < args.count {
+                    labInput = fileURL(args[index + 1])
+                    index += 1
+                }
+            case "--design-work":
+                if index + 1 < args.count {
+                    labWork = fileURL(args[index + 1])
+                    index += 1
+                }
+            case "--design-output":
+                if index + 1 < args.count {
+                    labOutput = fileURL(args[index + 1])
+                    index += 1
+                }
+            default:
+                break
+            }
+            index += 1
+        }
+        if !options.uiTestPreview {
+            options.uiTestArgument = nil
+        }
+        if let input = labInput, let work = labWork, let output = labOutput {
+            options.designLab = DesignLabLaunch(inputURL: input, workURL: work, outputURL: output)
+        }
+        return options
+    }
+
+    private static func fileURL(_ path: String) -> URL {
+        let expanded = (path as NSString).expandingTildeInPath
+        if expanded.hasPrefix("/") {
+            return URL(fileURLWithPath: expanded).standardizedFileURL
+        }
+        let base = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        return base.appendingPathComponent(expanded).standardizedFileURL
+    }
+}

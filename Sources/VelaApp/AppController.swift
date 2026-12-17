@@ -1,33 +1,6 @@
 import AppKit
 import VelaCore
 
-struct LaunchOptions: Equatable {
-    var uiTestPreview = false
-    var uiTestArgument: String?
-
-    static func parse(_ arguments: [String]) -> LaunchOptions {
-        var options = LaunchOptions()
-        let args = Array(arguments.dropFirst())
-        var index = 0
-        while index < args.count {
-            let argument = args[index]
-            if argument == "--ui-test" {
-                options.uiTestPreview = true
-            } else if argument == "--ui-test-argument" {
-                if index + 1 < args.count {
-                    options.uiTestArgument = args[index + 1]
-                    index += 1
-                }
-            }
-            index += 1
-        }
-        if !options.uiTestPreview {
-            options.uiTestArgument = nil
-        }
-        return options
-    }
-}
-
 struct ConfigEditResult {
     let error: ConfigApplyError?
     let warningNotice: String?
@@ -54,7 +27,7 @@ final class AppController: NSObject {
     private let clock = ContinuousClock()
     private let probes: FocusProbeService
     private let performer = WindowPerformer()
-    private let store = ConfigStore()
+    private let store: ConfigStore
     private let hotkeys = CarbonHotkeys()
     private let hud = HUDController()
     private let fileSearch: FileSearchService
@@ -80,9 +53,11 @@ final class AppController: NSObject {
 
     init(arguments: [String] = CommandLine.arguments) {
         let options = LaunchOptions.parse(arguments)
+        let configStore = ConfigStore(fileURL: options.configFile)
+        store = configStore
         probes = FocusProbeService(previewMode: options.uiTestPreview)
         fileSearch = FileSearchService(requestFolderAccess: !options.uiTestPreview)
-        let existing = store.loadOrCreateDefault()
+        let existing = configStore.loadOrCreateDefault()
         state = VelaState(load: existing.load)
         super.init()
 
@@ -224,7 +199,11 @@ final class AppController: NSObject {
         switch effect {
         case .presentLauncher(let view):
             pendingActivation = nil
-            panel.present(view, warningCount: state.configWarnings.count)
+            panel.present(
+                view,
+                warningCount: state.configWarnings.count,
+                design: state.config.design
+            )
 
         case .dismissLauncher(let refocus):
             panel.dismiss()

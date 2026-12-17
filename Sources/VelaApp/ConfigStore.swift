@@ -7,13 +7,26 @@ import VelaCore
 final class ConfigStore {
     let directoryURL: URL
     let fileURL: URL
+    let backupURL: URL
 
-    init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-                .appendingPathComponent("Library/Application Support", isDirectory: true)
-        directoryURL = base.appendingPathComponent("Vela", isDirectory: true)
-        fileURL = directoryURL.appendingPathComponent("config.json", isDirectory: false)
+    init(fileURL: URL? = nil) {
+        let resolved: URL
+        if let fileURL {
+            resolved = fileURL
+        } else {
+            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+                    .appendingPathComponent("Library/Application Support", isDirectory: true)
+            resolved = base
+                .appendingPathComponent("Vela", isDirectory: true)
+                .appendingPathComponent("config.json", isDirectory: false)
+        }
+        self.fileURL = resolved
+        directoryURL = resolved.deletingLastPathComponent()
+        backupURL = directoryURL.appendingPathComponent(
+            resolved.lastPathComponent + ".bak",
+            isDirectory: false
+        )
     }
 
     var displayPath: String {
@@ -55,7 +68,6 @@ final class ConfigStore {
     func backupBeforeSanitizedWrite() -> ConfigApplyError? {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-        let backupURL = directoryURL.appendingPathComponent("config.json.bak", isDirectory: false)
         do {
             let data = try Data(contentsOf: fileURL)
             try data.write(to: backupURL, options: .atomic)

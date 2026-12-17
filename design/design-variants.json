@@ -1,0 +1,130 @@
+[
+  {
+    "name": "baseline",
+    "scene": "search",
+    "design": {}
+  },
+  {
+    "name": "compact-amber",
+    "scene": "search",
+    "design": {
+      "panel": {
+        "width": 580,
+        "height": 372,
+        "cornerRadius": 26,
+        "placement": { "topFraction": 0.10 }
+      },
+      "palette": {
+        "warning": "#FFB020E6",
+        "selectionFill": [1, 0.72, 0.26, 0.22],
+        "selectionStroke": [1, 0.78, 0.36, 0.38]
+      },
+      "search": { "headerHeight": 56 },
+      "input": { "style": { "size": 20 } },
+      "results": {
+        "row": {
+          "height": 44,
+          "cornerRadius": 12,
+          "horizontalPadding": 12
+        }
+      },
+      "icons": { "size": 26, "cornerRadiusRatio": 0.32 },
+      "commands": {
+        "categories": {
+          "window": { "color": "#FFB020FF" },
+          "halves": { "color": "#FFD166FF" }
+        }
+      }
+    }
+  },
+  {
+    "name": "flat-mono",
+    "scene": "search",
+    "design": {
+      "panel": {
+        "cornerRadius": 14,
+        "material": "none",
+        "fill": [0.08, 0.09, 0.12, 1],
+        "border": { "color": "#FFFFFF24", "width": 1 },
+        "placement": { "topFraction": 0.20 }
+      },
+      "palette": {
+        "primaryText": "#F5F5F7FF",
+        "secondaryText": "#A1A1AAFF",
+        "tertiaryText": "#71717AFF",
+        "selectionFill": "#FFFFFF1F",
+        "selectionStroke": "#FFFFFF2E"
+      },
+      "icons": {
+        "cornerRadiusRatio": 0.20,
+        "gradientStartOpacity": 1,
+        "gradientEndOpacity": 0.55
+      }
+    }
+  },
+  {
+    "name": "glassy-violet",
+    "scene": "search",
+    "design": {
+      "panel": {
+        "width": 720,
+        "height": 440,
+        "cornerRadius": 28,
+        "material": "popover",
+        "fill": [0.06, 0.03, 0.14, 0.34],
+        "border": { "color": "#C4B5FD40", "width": 1 },
+        "placement": { "topFraction": 0.12 }
+      },
+      "palette": {
+        "selectionFill": "#A78BFA38",
+        "selectionStroke": "#C4B5FD52",
+        "searchIcon": "#C4B5FDFF"
+      },
+      "search": { "headerHeight": 68 },
+      "results": {
+        "row": { "height": 54, "cornerRadius": 14 }
+      },
+      "icons": { "size": 32, "cornerRadiusRatio": 0.34 },
+      "commands": {
+        "categories": {
+          "window": { "color": "#8B5CF6FF" },
+          "halves": { "color": "#EC4899FF" },
+          "edges": { "color": "#06B6D4FF" }
+        },
+        "calculator": { "color": "#F97316FF" }
+      }
+    }
+  },
+  {
+    "name": "dense-argument",
+    "scene": "argument",
+    "design": {
+      "panel": { "width": 640, "height": 380, "cornerRadius": 20 },
+      "argument": {
+        "bodyHorizontalPadding": 30,
+        "titleStyle": { "size": 28, "weight": "bold" },
+        "promptStyle": { "size": 15 },
+        "feedback": {
+          "cardFillOpacity": 0.18,
+          "cardCornerRadius": 14,
+          "validColor": "#7CF2A6FF"
+        }
+      }
+    }
+  },
+  {
+    "name": "onboarding-coral",
+    "scene": "onboarding",
+    "design": {
+      "onboarding": {
+        "iconSize": 76,
+        "iconCornerRadius": 22,
+        "iconGradient": { "start": "#143A5AFF", "end": "#4C1D95FF" },
+        "titleStyle": { "size": 27 },
+        "buttonShape": "rounded",
+        "buttonCornerRadius": 14,
+        "primaryGradient": { "start": "#FF7A59FF", "end": "#E5484DFF" }
+      }
+    }
+  }
+]

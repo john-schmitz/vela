@@ -36,7 +36,11 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
     init(send: @escaping (VelaEvent) -> Void, recheck: @escaping () -> Void) {
         self.send = send
         self.recheck = recheck
-        let frame = NSRect(origin: .zero, size: PanelTheme.size)
+        let panelDesign = LauncherDesign.default.panel
+        let frame = NSRect(
+            origin: .zero,
+            size: CGSize(width: panelDesign.width, height: panelDesign.height)
+        )
         panel = LauncherPanel(
             contentRect: frame,
             styleMask: [.borderless],
@@ -51,12 +55,15 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { panel.isVisible }
     var isKeyWindow: Bool { panel.isKeyWindow }
+    var windowNumber: Int { panel.windowNumber }
 
-    func present(_ view: LauncherView, warningCount: Int) {
+    func present(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
         let wasVisible = panel.isVisible
+        applyPanelChrome(design.panel)
         let root = LauncherPanelView(
             view: view,
             warningCount: warningCount,
+            design: design,
             send: send,
             recheck: recheck
         )
@@ -72,7 +79,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
             hostingView = host
         }
 
-        positionPanel(for: view.display)
+        positionPanel(for: view.display, panelDesign: design.panel)
 
         if !wasVisible || !panel.isKeyWindow {
             installKeyMonitor()
@@ -116,7 +123,6 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
@@ -128,11 +134,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.clear.cgColor
-        container.layer?.cornerRadius = PanelTheme.cornerRadius
-        container.layer?.cornerCurve = .continuous
-        container.layer?.masksToBounds = true
 
-        effectView.material = .hudWindow
         effectView.blendingMode = .behindWindow
         effectView.state = .active
         effectView.appearance = NSAppearance(named: .darkAqua)
@@ -142,15 +144,37 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
         panel.contentView = container
     }
 
-    private func positionPanel(for display: DisplayID) {
+    private func applyPanelChrome(_ panelDesign: PanelDesign) {
+        container.layer?.cornerRadius = panelDesign.cornerRadius
+        container.layer?.cornerCurve = .continuous
+        container.layer?.masksToBounds = true
+
+        if let material = panelDesign.material.nsMaterial {
+            effectView.material = material
+            effectView.isHidden = false
+        } else {
+            effectView.isHidden = true
+        }
+
+        if panel.hasShadow != panelDesign.shadow {
+            panel.hasShadow = panelDesign.shadow
+            panel.invalidateShadow()
+        }
+    }
+
+    private func positionPanel(for display: DisplayID, panelDesign: PanelDesign) {
         guard let screen = ScreenGeometry.screen(for: display)
             ?? ScreenGeometry.screenForPointer()
             ?? NSScreen.screens.first else { return }
-        let origin = ScreenGeometry.panelOrigin(size: PanelTheme.size, on: screen)
-        let frame = NSRect(origin: origin, size: PanelTheme.size)
+        let size = CGSize(width: panelDesign.width, height: panelDesign.height)
+        let frame = NSRect(
+            origin: PanelGeometry.origin(of: panelDesign, in: screen.visibleFrame),
+            size: size
+        )
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
+        hostingView?.frame = container.bounds
     }
 
     // MARK: - Keyboard
