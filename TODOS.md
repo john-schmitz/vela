@@ -47,3 +47,19 @@
 - [x] 6. Commit small, ordered, verified units. (System Settings follow-up commit and /Applications install.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Not contested; lead review plus preview smoke completed; no findings blocking.)
 - [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
+
+## Design iteration lab (config-driven launcher window)
+
+- [x] Read the Principles section in full. (First item; read as skill content for this round.)
+- [x] 1. `how` over the affected subsystem. (Lead traced Config/ConfigCodec/ConfigStore/AppController/LauncherPanelController/LauncherPanelView/HUDController/Scripts/verify-ui.sh; grounding in design/design-config-grounding.md.)
+- [x] 2. `architect` for parallel design exploration. (Two runners produced candidates A/B; cross-judge scored B 27/30, A 25/30. Base B with grafts from A: panel shadow token, #FF9F0A orange defaults, lab bounds assertion; fixed shared HUD helper deletion, sorted map warnings, absolute paths, argument-scene target, edge override colors. Recorded in design/DESIGN_ITERATION.md.)
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Freeze the design token model and config contract in VelaCore with tests before shell/UI work.
+  - [x] **Independent workstreams.** Core design model/config decoding and tests; then app theme wiring, panel updating, design lab script, docs.
+  - [x] **Shared mutable state.** Lead owns Package.swift, Makefile, design docs, TODOS.md, sample variants, git index, and final verification; delegates own disjoint files and do not commit.
+  - [x] **Smallest safe decomposition.** Sequential core then app owner because the app compiles against the frozen VelaCore design API; one app owner keeps theming and lab harness aligned.
+- [ ] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff.
+- [ ] 5. Verify on the matching surface. (Tests, debug/release build, real design-lab contact sheet, `make smoke`, screenshots.)
+- [ ] 6. Commit small, ordered, verified units. (Checkpoint commits on branch `design/config-iteration`, worktree `/Users/john/Documents/vela-design-iteration`; never master/main.)
+- [ ] 7. If the design is contested, `interrogate` before shipping. (Evaluate after implementation review.)
+- [ ] 8. Run Opening a PR. (skip: local-only repo, no remote)
