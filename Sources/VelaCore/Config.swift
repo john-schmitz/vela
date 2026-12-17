@@ -33,21 +33,52 @@ public enum HalfRepeatMode: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// Copy-on-write storage keeps `Config` copies cheap; the full design tree is large enough
+/// to overflow debug test stacks when copied inline by `ConfigEditing`.
+private final class DesignStorage: @unchecked Sendable {
+    var design: LauncherDesign
+
+    init(_ design: LauncherDesign) {
+        self.design = design
+    }
+}
+
 public struct Config: Equatable, Sendable {
     public var hotkey: HotkeyPreset
     public var halfRepeat: HalfRepeatMode
     public var customCommands: [CustomCommand]
+    private var designStorage: DesignStorage
+
+    public var design: LauncherDesign {
+        get { designStorage.design }
+        set {
+            if isKnownUniquelyReferenced(&designStorage) {
+                designStorage.design = newValue
+            } else {
+                designStorage = DesignStorage(newValue)
+            }
+        }
+    }
 
     public static let `default` = Config()
 
     public init(
         hotkey: HotkeyPreset = .optionSpace,
         halfRepeat: HalfRepeatMode = .snap,
-        customCommands: [CustomCommand] = []
+        customCommands: [CustomCommand] = [],
+        design: LauncherDesign = .default
     ) {
         self.hotkey = hotkey
         self.halfRepeat = halfRepeat
         self.customCommands = customCommands
+        self.designStorage = DesignStorage(design)
+    }
+
+    public static func == (lhs: Config, rhs: Config) -> Bool {
+        lhs.hotkey == rhs.hotkey
+            && lhs.halfRepeat == rhs.halfRepeat
+            && lhs.customCommands == rhs.customCommands
+            && lhs.design == rhs.design
     }
 }
 
@@ -345,12 +376,30 @@ public enum ConfigCodec {
             }
         }
 
-        let knownTopLevel: Set<String> = ["hotkey", "halfRepeat", "customCommands"]
+        var design = LauncherDesign.default
+        if let rawDesign = root["design"] {
+            let designRaw: Any
+            if let exact = RawJSON.parse(data),
+               case .object(let exactRoot) = exact,
+               let exactDesign = exactRoot["design"] {
+                designRaw = exactDesign.foundationValue
+            } else {
+                designRaw = rawDesign
+            }
+            design = LauncherDesignSchema.decode(designRaw, path: "design", into: &warnings)
+        }
+
+        let knownTopLevel: Set<String> = ["hotkey", "halfRepeat", "customCommands", "design"]
         for key in root.keys.filter({ !knownTopLevel.contains($0) }).sorted() {
             warnings.append(ConfigWarning(path: key, message: "Unknown setting '\(key)' was ignored."))
         }
 
-        let config = Config(hotkey: hotkey, halfRepeat: halfRepeat, customCommands: customCommands)
+        let config = Config(
+            hotkey: hotkey,
+            halfRepeat: halfRepeat,
+            customCommands: customCommands,
+            design: design
+        )
         return ConfigDecodeResult(config: config, warnings: warnings)
     }
 
@@ -514,11 +563,13 @@ public enum ConfigCodec {
         let hotkey: String
         let halfRepeat: String
         let customCommands: [EncodedCommand]
+        let design: JSONValue?
 
         init(_ config: Config) {
             hotkey = config.hotkey.rawValue
             halfRepeat = config.halfRepeat.rawValue
             customCommands = config.customCommands.map(EncodedCommand.init)
+            design = LauncherDesignSchema.encodeOverrides(config.design, relativeTo: .default)
         }
     }
 
@@ -589,37 +640,66 @@ public enum ConfigEditing {
     public static func apply(_ edit: ConfigEdit, to config: Config) -> Result<Config, [ConfigWarning]> {
         switch edit {
         case .setHotkey(let preset):
-            var updated = config
-            updated.hotkey = preset
-            return .success(updated)
+            return setHotkey(preset, in: config)
         case .setHalfRepeat(let mode):
-            var updated = config
-            updated.halfRepeat = mode
-            return .success(updated)
+            return setHalfRepeat(mode, in: config)
         case .upsertCustomCommand(let command, let replacing):
-            let draft = CustomCommandDraft(
-                id: command.id.rawValue,
-                title: command.title,
-                keywords: command.keywords,
-                frame: command.frame
-            )
-            switch CustomCommandRules.makeCommand(draft, against: config, replacing: replacing) {
-            case .failure(let warnings):
-                return .failure(warnings)
-            case .success(let normalized):
-                var updated = config
-                if let replacing, let index = updated.customCommands.firstIndex(where: { $0.id == replacing }) {
-                    updated.customCommands[index] = normalized
-                } else {
-                    updated.customCommands.append(normalized)
-                }
-                return .success(updated)
-            }
+            return upsert(command, replacing: replacing, in: config)
         case .deleteCustomCommand(let id):
+            return delete(id, in: config)
+        }
+    }
+
+    private static func setHotkey(
+        _ preset: HotkeyPreset,
+        in config: Config
+    ) -> Result<Config, [ConfigWarning]> {
+        var updated = config
+        updated.hotkey = preset
+        return .success(updated)
+    }
+
+    private static func setHalfRepeat(
+        _ mode: HalfRepeatMode,
+        in config: Config
+    ) -> Result<Config, [ConfigWarning]> {
+        var updated = config
+        updated.halfRepeat = mode
+        return .success(updated)
+    }
+
+    private static func upsert(
+        _ command: CustomCommand,
+        replacing: CommandID?,
+        in config: Config
+    ) -> Result<Config, [ConfigWarning]> {
+        let draft = CustomCommandDraft(
+            id: command.id.rawValue,
+            title: command.title,
+            keywords: command.keywords,
+            frame: command.frame
+        )
+        switch CustomCommandRules.makeCommand(draft, against: config, replacing: replacing) {
+        case .failure(let warnings):
+            return .failure(warnings)
+        case .success(let normalized):
             var updated = config
-            updated.customCommands.removeAll { $0.id == id }
+            if let replacing, let index = updated.customCommands.firstIndex(where: { $0.id == replacing }) {
+                updated.customCommands[index] = normalized
+            } else {
+                updated.customCommands.append(normalized)
+            }
             return .success(updated)
         }
+    }
+
+    private static func delete(
+        _ id: CommandID,
+        in config: Config
+    ) -> Result<Config, [ConfigWarning]> {
+        var updated = config
+        updated.customCommands.removeAll { $0.id == id }
+        return .success(updated)
     }
 }
 
