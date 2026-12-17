@@ -76,6 +76,8 @@ final class AppController: NSObject {
             hotkeyPressed()
         } else if options.uiTestPreview, let rawID = options.uiTestArgument {
             seedPreviewArgument(rawID)
+        } else if options.uiTestPreview, let query = options.uiTestFile {
+            seedPreviewFileSearch(query)
         }
     }
 
@@ -158,7 +160,7 @@ final class AppController: NSObject {
     }
 
     private func syncFileSearch() {
-        guard let session = state.launcher, case .search(let search) = session.mode else {
+        guard let session = state.launcher, case .fileSearch(let search) = session.mode else {
             pendingFileSearch?.cancel()
             pendingFileSearch = nil
             activeFileQuery = nil
@@ -171,10 +173,7 @@ final class AppController: NSObject {
         pendingFileSearch?.cancel()
         pendingFileSearch = nil
         fileSearch.cancel()
-        guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {
-            dispatch(.fileResultsUpdated(query: query, items: []), refresh: false)
-            return
-        }
+        guard FileSearch.isSearchable(query) else { return }
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.startFileSearch(for: query)
@@ -562,6 +561,16 @@ final class AppController: NSObject {
               command.takesArgument else { return }
         send(.hotkeyPressed(capture(probes.probeForHotkey())))
         send(.highlight(.command(id)))
+        send(.submit)
+    }
+
+    /// `--ui-test --ui-test-file <query>`: drives the reducer through the action row into
+    /// file-search mode for layout checks.
+    private func seedPreviewFileSearch(_ query: String) {
+        guard FileSearch.isSearchable(query) else { return }
+        send(.hotkeyPressed(capture(probes.probeForHotkey())))
+        send(.queryChanged(query))
+        send(.highlight(.fileSearch))
         send(.submit)
     }
 }

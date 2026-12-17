@@ -32,29 +32,47 @@ struct WebSearchTests {
         let search = try #require(Fixture.searchView(view))
         #expect(search.sections.count == 1)
         #expect(search.sections.first?.title == nil)
-        let row = try #require(search.sections.first?.rows.first)
-        #expect(search.sections.first?.rows.count == 1)
+        let rows = try #require(search.sections.first?.rows)
+        #expect(rows.map(\.id) == [.fileSearch, .webSearch])
+        let action = try #require(rows.first)
+        #expect(action.id == .fileSearch)
+        #expect(action.kind == .fileSearch(query: "zzzz"))
+        #expect(action.title == "Search for \"zzzz\" on files")
+        #expect(action.subtitle == nil)
+        #expect(action.categoryTitle == "Files")
+        let row = try #require(rows.last)
         #expect(row.id == .webSearch)
         #expect(row.kind == .webSearch(query: "zzzz"))
         #expect(row.title == "Search the web for \"zzzz\"")
         #expect(row.subtitle == nil)
         #expect(row.categoryTitle == "Web")
-        #expect(search.selected == .webSearch)
+        #expect(search.selected == .fileSearch)
         #expect(search.emptyMessage == nil)
 
         let trimmedView = try Fixture.firstPresentedView(driver.send(.queryChanged("  zzzz  ")))
         let trimmed = try #require(Fixture.searchView(trimmedView))
-        let trimmedRow = try #require(trimmed.sections.first?.rows.first)
+        let trimmedRows = try #require(trimmed.sections.first?.rows)
+        #expect(trimmedRows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(trimmedRows.first?.kind == .fileSearch(query: "zzzz"))
+        #expect(trimmedRows.first?.title == "Search for \"zzzz\" on files")
+        let trimmedRow = try #require(trimmedRows.last)
         #expect(trimmedRow.kind == .webSearch(query: "zzzz"))
         #expect(trimmedRow.title == "Search the web for \"zzzz\"")
-        #expect(trimmed.selected == .webSearch)
+        #expect(trimmed.selected == .fileSearch)
         #expect(trimmed.emptyMessage == nil)
     }
 
-    @Test func punctuationOnlyNoMatchStaysEmptyWithNoResultsMessage() throws {
+    @Test func punctuationOnlyQueriesUseActionRowOrStayEmptyByLength() throws {
         var driver = LauncherDriver()
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
-        for query in ["!!!", "???", "!!%", "=", "-", "_", "--", " - "] {
+        for query in ["!!!", "???", "!!%", "--"] {
+            let view = try Fixture.firstPresentedView(driver.send(.queryChanged(query)))
+            let search = try #require(Fixture.searchView(view))
+            #expect(search.sections.first?.rows.map(\.id) == [.fileSearch], "query \(query)")
+            #expect(search.selected == .fileSearch, "query \(query)")
+            #expect(search.emptyMessage == nil, "query \(query)")
+        }
+        for query in ["=", "-", "_", " - "] {
             let view = try Fixture.firstPresentedView(driver.send(.queryChanged(query)))
             let search = try #require(Fixture.searchView(view))
             #expect(search.sections.isEmpty, "query \(query)")
@@ -69,26 +87,19 @@ struct WebSearchTests {
 
         let calcView = try Fixture.firstPresentedView(driver.send(.queryChanged("50%")))
         let calc = try #require(Fixture.searchView(calcView))
-        #expect(calc.sections.first?.rows.map(\.id) == [.calculator])
+        #expect(calc.sections.first?.rows.map(\.id) == [.calculator, .fileSearch])
         #expect(calc.selected == .calculator)
 
         let invalidCalcView = try Fixture.firstPresentedView(driver.send(.queryChanged("1/0")))
         let invalidCalc = try #require(Fixture.searchView(invalidCalcView))
-        #expect(invalidCalc.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(invalidCalc.selected == .webSearch)
+        #expect(invalidCalc.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(invalidCalc.selected == .fileSearch)
 
         _ = driver.send(.applicationsUpdated([Fixture.app("Zapp")]))
         let appView = try Fixture.firstPresentedView(driver.send(.queryChanged("zapp")))
         let appSearch = try #require(Fixture.searchView(appView))
-        #expect(appSearch.sections.first?.rows.map(\.id) == [.application(Fixture.app("Zapp").id)])
+        #expect(appSearch.sections.first?.rows.map(\.id) == [.application(Fixture.app("Zapp").id), .fileSearch])
         #expect(appSearch.selected == .application(Fixture.app("Zapp").id))
-
-        _ = driver.send(.queryChanged("zfile"))
-        let file = Fixture.fileItem("zfile.txt")
-        let updated = try Fixture.firstPresentedView(driver.send(.fileResultsUpdated(query: "zfile", items: [file])))
-        let fileSearch = try #require(Fixture.searchView(updated))
-        #expect(fileSearch.sections.first?.rows.map(\.id) == [.file(file.path)])
-        #expect(fileSearch.selected == .file(file.path))
     }
 
     @Test func webFallbackRequiresAtLeastOneAlphanumericCharacter() throws {
@@ -97,10 +108,16 @@ struct WebSearchTests {
 
         let letterView = try Fixture.firstPresentedView(driver.send(.queryChanged("!!!a")))
         let letter = try #require(Fixture.searchView(letterView))
-        #expect(letter.sections.first?.rows.map(\.kind) == [.webSearch(query: "!!!a")])
+        #expect(letter.sections.first?.rows.map(\.kind) == [
+            .fileSearch(query: "!!!a"),
+            .webSearch(query: "!!!a")
+        ])
 
         let digitView = try Fixture.firstPresentedView(driver.send(.queryChanged("!!7")))
         let digit = try #require(Fixture.searchView(digitView))
-        #expect(digit.sections.first?.rows.map(\.kind) == [.webSearch(query: "!!7")])
+        #expect(digit.sections.first?.rows.map(\.kind) == [
+            .fileSearch(query: "!!7"),
+            .webSearch(query: "!!7")
+        ])
     }
 }

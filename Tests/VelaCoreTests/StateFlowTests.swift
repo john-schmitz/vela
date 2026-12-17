@@ -234,6 +234,7 @@ struct StateFlowTests {
         #expect(state.handle(.launcherLostFocus, now: now).isEmpty)
         #expect(state.handle(.accessibilityRechecked(granted: true), now: now).isEmpty)
         #expect(state.handle(.operationFinished(OperationResult(id: OperationID(1), outcome: .succeeded(.applied))), now: now).isEmpty)
+        #expect(state.handle(.fileResultsUpdated(query: "x", items: []), now: now).isEmpty)
     }
 
     // MARK: - Search interaction
@@ -249,10 +250,14 @@ struct StateFlowTests {
         #expect(try #require(Fixture.searchView(down2)).selected == .command(.topHalf))
         let down3 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
         #expect(try #require(Fixture.searchView(down3)).selected == .command(.bottomHalf))
+        let down4 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
+        #expect(try #require(Fixture.searchView(down4)).selected == .fileSearch)
         let downWrap = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
         #expect(try #require(Fixture.searchView(downWrap)).selected == .command(.leftHalf))
         let upWrap = try Fixture.firstPresentedView(driver.send(.moveSelection(.up)))
-        #expect(try #require(Fixture.searchView(upWrap)).selected == .command(.bottomHalf))
+        #expect(try #require(Fixture.searchView(upWrap)).selected == .fileSearch)
+        let upBack = try Fixture.firstPresentedView(driver.send(.moveSelection(.up)))
+        #expect(try #require(Fixture.searchView(upBack)).selected == .command(.bottomHalf))
 
         let hover = try Fixture.firstPresentedView(driver.send(.highlight(.command(.topHalf))))
         #expect(try #require(Fixture.searchView(hover)).selected == .command(.topHalf))
@@ -266,11 +271,11 @@ struct StateFlowTests {
         #expect(try #require(Fixture.searchView(newQuery)).selected == .command(.center))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "center", selected: .command(.center))))
 
-        let emptyQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("!!!")))
+        let emptyQuery = try Fixture.firstPresentedView(driver.send(.queryChanged("!")))
         let emptySearch = try #require(Fixture.searchView(emptyQuery))
         #expect(emptySearch.selected == nil)
         #expect(emptySearch.sections.isEmpty)
-        #expect(emptySearch.emptyMessage == "No results for \"!!!\".")
+        #expect(emptySearch.emptyMessage == "No results for \"!\".")
         #expect(driver.send(.moveSelection(.down)).isEmpty)
         #expect(driver.send(.highlight(.command(.center))).isEmpty)
         #expect(driver.send(.submit).isEmpty)

@@ -79,3 +79,19 @@
 - [x] 6. Commit small, ordered, verified units. (Feature commit `aae129f` includes core, shell, tests, plist, and smoke script; docs commit follows.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: extends the ambient-row model with one enum and one effect; no reviewer disagreement.)
 - [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
+
+## Lazy file search action
+
+- [x] Read the Principles section in full. (First item; loaded as skill content for this round.)
+- [x] 1. `how` over the affected subsystem. (Lead traced Search/SearchResults, LauncherView modes, VelaState query/submit/escape/move/highlight, AppController dispatch and file sync, FileSearchService, LauncherPanelView rows, and affected tests.)
+- [x] 2. `architect` for parallel design exploration. `architect skipped: existing reducer/mode/effect architecture extends directly with one lazy FileSearch mode and an action row; no new subsystem boundary.` Contract in design/FILE_SEARCH.md.
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Freeze the lazy file-search contract and core mode/row/events API with tests before shell wiring.
+  - [x] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then shell (`Sources/VelaApp`, `Scripts/verify-ui.sh`) owned by one sequential owner; lead owns docs (`README.md`, `design/FILE_SEARCH.md`, `TODOS.md`), review, verification, and commits.
+  - [x] **Shared mutable state.** Another session was editing the main checkout for system actions, so this round ran in an isolated worktree at `/Users/john/Documents/vela-lazy-file-search` on `feature/lazy-file-search` and was rebased onto main after that round landed. Lead owns docs, git index, and verification; delegate owns source, tests, and verify script only and never commits.
+  - [x] **Smallest safe decomposition.** One code owner moves core first, then shell against the frozen VelaCore API; parallel split would race on the shared API and build directory.
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (One owner implemented the core mode/action row, lazy AppController sync, panel placeholder/hints/icon, preview flag, smoke capture, and tests. Lead review added a same-query no-op guard in file-search mode with a regression test; diff reviewed and rerun.)
+- [x] 5. Verify on the matching surface. (Rebased onto main after system actions landed: 285 tests pass, debug build has zero compiler warnings, `make smoke` passed all states at 680×420 including `file-option.png` root action row above the web row and `file.png` file-search mode with results and `esc Back` hints. Real TCC consent prompt was not re-triggered in preview mode and remains manual.)
+- [x] 6. Commit small, ordered, verified units. (Feature commit `493337f` includes core, shell, tests, smoke script, and the system-actions test integration; docs commit follows on `feature/lazy-file-search`.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: lazy file-search mode extends the existing reducer/mode/effect model with one action row and one mode; lead diff review and preview smoke completed with no blocking findings.)
+- [ ] 8. Run Opening a PR. (Pending.)

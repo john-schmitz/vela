@@ -9,6 +9,7 @@ struct DesignLabLaunch: Equatable {
 struct LaunchOptions: Equatable {
     var uiTestPreview = false
     var uiTestArgument: String?
+    var uiTestFile: String?
     var configFile: URL?
     var designLab: DesignLabLaunch?
     var designLabError: String?
@@ -29,6 +30,11 @@ struct LaunchOptions: Equatable {
             case "--ui-test-argument":
                 if index + 1 < args.count {
                     options.uiTestArgument = args[index + 1]
+                    index += 1
+                }
+            case "--ui-test-file":
+                if index + 1 < args.count {
+                    options.uiTestFile = args[index + 1]
                     index += 1
                 }
             case "--config":
@@ -61,6 +67,7 @@ struct LaunchOptions: Equatable {
         }
         if !options.uiTestPreview {
             options.uiTestArgument = nil
+            options.uiTestFile = nil
         }
         if let input = labInput, let work = labWork, let output = labOutput {
             options.designLab = DesignLabLaunch(inputURL: input, workURL: work, outputURL: output)

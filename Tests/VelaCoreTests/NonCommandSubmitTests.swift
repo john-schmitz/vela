@@ -48,6 +48,10 @@ struct NonCommandSubmitTests {
 
             _ = driver.send(.hotkeyPressed(Fixture.probe(previousApp: 888)))
             _ = driver.send(.queryChanged(query))
+            let enteredView = try Fixture.firstPresentedView(driver.send(.submit))
+            let entered = try #require(Fixture.searchView(enteredView))
+            #expect(entered.emptyMessage == "Searching files…")
+            #expect(driver.state.repeatState != nil)
             let view = try Fixture.firstPresentedView(driver.send(.fileResultsUpdated(query: query, items: [item])))
             let search = try #require(Fixture.searchView(view))
             #expect(search.selected == .file(item.path))
@@ -115,8 +119,11 @@ struct NonCommandSubmitTests {
         let recentsBefore = driver.state.recents
 
         _ = driver.send(.hotkeyPressed(Fixture.probe(previousApp: 777)))
-        let view = try Fixture.firstPresentedView(driver.send(.queryChanged("  zzzz qqqq  ")))
-        let search = try #require(Fixture.searchView(view))
+        let queryView = try Fixture.firstPresentedView(driver.send(.queryChanged("  zzzz qqqq  ")))
+        let querySearch = try #require(Fixture.searchView(queryView))
+        #expect(querySearch.selected == .fileSearch)
+        let webView = try Fixture.firstPresentedView(driver.send(.highlight(.webSearch)))
+        let search = try #require(Fixture.searchView(webView))
         #expect(search.selected == .webSearch)
         let expectedURL = try #require(WebSearch.url(for: "zzzz qqqq"))
         #expect(expectedURL.absoluteString == "https://www.google.com/search?q=zzzz%20qqqq")

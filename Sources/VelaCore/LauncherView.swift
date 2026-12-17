@@ -103,6 +103,7 @@ public enum ResultID: Hashable, Sendable {
     case setting(String)
     case systemAction(SystemAction)
     case file(String)
+    case fileSearch
     case calculator
     case webSearch
 }
@@ -113,6 +114,7 @@ public enum SearchRowKind: Equatable, Sendable {
     case setting(SystemSettingItem)
     case systemAction(SystemAction)
     case file(FileItem)
+    case fileSearch(query: String)
     case calculator(expression: String, result: String)
     case webSearch(query: String)
 }
@@ -148,6 +150,8 @@ public struct SearchView: Equatable, Sendable {
     public let sections: [ResultSection]
     public let selected: ResultID?
     public let emptyMessage: String?
+    public let emptyHint: String?
+    public let placeholder: String
     public let hints: [String]
 
     public init(
@@ -155,12 +159,16 @@ public struct SearchView: Equatable, Sendable {
         sections: [ResultSection],
         selected: ResultID?,
         emptyMessage: String?,
+        emptyHint: String?,
+        placeholder: String,
         hints: [String]
     ) {
         self.query = query
         self.sections = sections
         self.selected = selected
         self.emptyMessage = emptyMessage
+        self.emptyHint = emptyHint
+        self.placeholder = placeholder
         self.hints = hints
     }
 }
@@ -253,9 +261,34 @@ public struct ArgumentState: Equatable, Sendable {
     }
 }
 
+public enum FileSearchResults: Equatable, Sendable {
+    case loading
+    case loaded([FileItem])
+}
+
+public struct FileSearchState: Equatable, Sendable {
+    public let returnQuery: String
+    public var query: String
+    public var selected: ResultID?
+    public var results: FileSearchResults
+
+    public init(
+        returnQuery: String,
+        query: String,
+        selected: ResultID? = nil,
+        results: FileSearchResults = .loading
+    ) {
+        self.returnQuery = returnQuery
+        self.query = query
+        self.selected = selected
+        self.results = results
+    }
+}
+
 public enum LauncherMode: Equatable, Sendable {
     case onboarding(OnboardingState)
     case search(SearchState)
+    case fileSearch(FileSearchState)
     case argument(ArgumentState)
 }
 

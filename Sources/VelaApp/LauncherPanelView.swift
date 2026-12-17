@@ -94,7 +94,7 @@ private struct SearchLayout: View {
                     .foregroundStyle(design.palette.searchIcon.swiftUIColor)
                 CommandTextField(
                     text: search.query,
-                    placeholder: "Search apps, files, and commands",
+                    placeholder: search.placeholder,
                     onChange: { send(.queryChanged($0)) }
                 )
                 .frame(maxWidth: .infinity)
@@ -191,9 +191,11 @@ private struct SearchResultsList: View {
                 .font(empty.titleStyle.swiftUIFont)
                 .foregroundStyle(design.palette.emptyTitle.swiftUIColor)
                 .multilineTextAlignment(.center)
-            Text("Try \"safari\", \"left\", or \"2+2\".")
-                .font(empty.hintStyle.swiftUIFont)
-                .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
+            if let hint = search.emptyHint {
+                Text(hint)
+                    .font(empty.hintStyle.swiftUIFont)
+                    .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
+            }
         }
         .padding(.horizontal, empty.horizontalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -297,6 +299,8 @@ private struct SearchRowView: View {
             )
         case .file(let item):
             FileIcon(path: item.path, size: design.icons.size)
+        case .fileSearch:
+            FileIcon(path: FileManager.default.homeDirectoryForCurrentUser.path, size: design.icons.size)
         case .calculator:
             CommandIcon(
                 accent: design.commands.calculator,

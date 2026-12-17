@@ -85,7 +85,7 @@ struct SystemSettingSearchTests {
         #expect(SearchResults.firstRowID(catalog: CommandCatalog(), recents: [], query: "appearance", settings: [appearance]) == .setting(appearance.id))
     }
 
-    @Test func equalScoresOrderCommandThenApplicationThenSettingThenFile() throws {
+    @Test func equalScoresOrderCommandThenApplicationThenSettingAndFileSearchLast() throws {
         let custom = Fixture.custom("zalpha-command", title: "Zed", keywords: ["zalpha", "zbeta"])
         let catalog = CommandCatalog(custom: [custom])
         let command = try #require(catalog[custom.id])
@@ -103,15 +103,15 @@ struct SystemSettingSearchTests {
             recents: [],
             query: "zalpha zbeta",
             applications: [app],
-            settings: [setting],
-            files: [file]
+            settings: [setting]
         ).flatMap(\.rows)
         #expect(rows.map(\.id) == [
             .command(custom.id),
             .application(app.id),
             .setting(setting.id),
-            .file(file.path)
+            .fileSearch
         ])
+        #expect(!rows.contains { $0.id == .file(file.path) })
     }
 
     @Test func settingTiesSortByCaseInsensitiveNameThenID() {
@@ -148,10 +148,10 @@ struct SystemSettingSearchTests {
         let appearance = Self.appearance
 
         let bare = SearchResults.sections(catalog: catalog, recents: [], query: "wifi").flatMap(\.rows)
-        #expect(bare.map(\.id) == [.webSearch])
+        #expect(bare.map(\.id) == [.fileSearch, .webSearch])
 
         let wifiRows = SearchResults.sections(catalog: catalog, recents: [], query: "wifi", settings: [wifi]).flatMap(\.rows)
-        #expect(wifiRows.map(\.id) == [.setting(wifi.id)])
+        #expect(wifiRows.map(\.id) == [.setting(wifi.id), .fileSearch])
         #expect(!wifiRows.contains { $0.id == .webSearch })
 
         let appearanceRows = SearchResults.sections(
@@ -171,8 +171,9 @@ struct SystemSettingSearchTests {
             Fixture.setting(String(format: "zbulk %02d", index), id: String(format: "setting-%02d", index))
         }
         let rows = SearchResults.sections(catalog: catalog, recents: [], query: "zbulk", settings: settings).flatMap(\.rows)
-        #expect(rows.count == 40)
-        #expect(rows.map(\.title) == (0..<40).map { String(format: "zbulk %02d", $0) })
+        #expect(rows.count == 41)
+        #expect(rows.prefix(40).map(\.title) == (0..<40).map { String(format: "zbulk %02d", $0) })
+        #expect(rows.last?.id == .fileSearch)
 
         let apps = (0..<20).map { index in
             Fixture.app(String(format: "zbulk app %02d", index))
@@ -187,9 +188,10 @@ struct SystemSettingSearchTests {
             applications: apps,
             settings: mixedSettings
         ).flatMap(\.rows)
-        #expect(mixed.count == 40)
+        #expect(mixed.count == 41)
         #expect(mixed.prefix(20).map(\.title) == apps.map(\.name))
-        #expect(mixed.suffix(20).map(\.title) == (0..<20).map { String(format: "zbulk set %02d", $0) })
+        #expect(mixed.dropFirst(20).prefix(20).map(\.title) == (0..<20).map { String(format: "zbulk set %02d", $0) })
+        #expect(mixed.last?.id == .fileSearch)
     }
 
     @Test func settingsPanesUpdatedUpdatesRowsOnlyWhenSearchIsOpen() throws {
@@ -212,7 +214,7 @@ struct SystemSettingSearchTests {
 
         let view = try Fixture.firstPresentedView(driver.send(.queryChanged("wifi")))
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.first?.rows.map(\.id) == [.setting(wifi.id)])
+        #expect(search.sections.first?.rows.map(\.id) == [.setting(wifi.id), .fileSearch])
         #expect(search.selected == .setting(wifi.id))
 
         #expect(driver.send(.settingsPanesUpdated([wifi, appearance, bluetooth])).isEmpty)
@@ -224,14 +226,14 @@ struct SystemSettingSearchTests {
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let webView = try Fixture.firstPresentedView(driver.send(.queryChanged("wifi")))
         let web = try #require(Fixture.searchView(webView))
-        #expect(web.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(web.selected == .webSearch)
+        #expect(web.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(web.selected == .fileSearch)
 
         let wifi = Self.wifi
         let effects = driver.send(.settingsPanesUpdated([wifi]))
         let view = try Fixture.firstPresentedView(effects)
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.first?.rows.map(\.id) == [.setting(wifi.id)])
+        #expect(search.sections.first?.rows.map(\.id) == [.setting(wifi.id), .fileSearch])
         #expect(search.selected == .setting(wifi.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "wifi", selected: .setting(wifi.id))))
         #expect(Fixture.huds(effects).isEmpty)
@@ -247,13 +249,13 @@ struct SystemSettingSearchTests {
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let initialView = try Fixture.firstPresentedView(driver.send(.queryChanged("zset")))
         let initial = try #require(Fixture.searchView(initialView))
-        #expect(initial.sections.first?.rows.map(\.id) == [.setting(beta.id)])
+        #expect(initial.sections.first?.rows.map(\.id) == [.setting(beta.id), .fileSearch])
         #expect(initial.selected == .setting(beta.id))
 
         let topHitEffects = driver.send(.settingsPanesUpdated([beta, alpha]))
         let topHitView = try Fixture.firstPresentedView(topHitEffects)
         let topHit = try #require(Fixture.searchView(topHitView))
-        #expect(topHit.sections.first?.rows.map(\.id) == [.setting(alpha.id), .setting(beta.id)])
+        #expect(topHit.sections.first?.rows.map(\.id) == [.setting(alpha.id), .setting(beta.id), .fileSearch])
         #expect(topHit.selected == .setting(alpha.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zset", selected: .setting(alpha.id))))
         #expect(Fixture.huds(topHitEffects).isEmpty)
@@ -267,7 +269,8 @@ struct SystemSettingSearchTests {
         #expect(preserved.sections.first?.rows.map(\.id) == [
             .setting(alpha.id),
             .setting(beta.id),
-            .setting(gamma.id)
+            .setting(gamma.id),
+            .fileSearch
         ])
         #expect(preserved.selected == .setting(beta.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zset", selected: .setting(beta.id))))
@@ -276,7 +279,7 @@ struct SystemSettingSearchTests {
         let removedEffects = driver.send(.settingsPanesUpdated([alpha, gamma]))
         let removedView = try Fixture.firstPresentedView(removedEffects)
         let removed = try #require(Fixture.searchView(removedView))
-        #expect(removed.sections.first?.rows.map(\.id) == [.setting(alpha.id), .setting(gamma.id)])
+        #expect(removed.sections.first?.rows.map(\.id) == [.setting(alpha.id), .setting(gamma.id), .fileSearch])
         #expect(removed.selected == .setting(alpha.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zset", selected: .setting(alpha.id))))
 
@@ -317,7 +320,7 @@ struct SystemSettingSearchTests {
 
         let view = try Fixture.firstPresentedView(driver.send(.queryChanged("dark mode")))
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.first?.rows.map(\.id) == [.setting(appearance.id)])
+        #expect(search.sections.first?.rows.map(\.id) == [.setting(appearance.id), .fileSearch])
         #expect(search.selected == .setting(appearance.id))
     }
 

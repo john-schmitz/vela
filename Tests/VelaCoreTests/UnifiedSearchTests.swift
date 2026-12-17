@@ -65,7 +65,7 @@ struct UnifiedSearchTests {
         #expect(appRow.categoryTitle == "Application")
 
         let folderRow = try #require(
-            SearchResults.sections(catalog: catalog, recents: [], query: "taxes", files: [folder]).flatMap(\.rows).first { $0.id == .file(folder.path) }
+            SearchResults.fileSearchRows(query: "taxes", files: [folder]).first { $0.id == .file(folder.path) }
         )
         #expect(folderRow.kind == .file(folder))
         #expect(folderRow.title == "Taxes")
@@ -73,7 +73,7 @@ struct UnifiedSearchTests {
         #expect(folderRow.categoryTitle == "Folder")
 
         let fileRow = try #require(
-            SearchResults.sections(catalog: catalog, recents: [], query: "notes", files: [document]).flatMap(\.rows).first { $0.id == .file(document.path) }
+            SearchResults.fileSearchRows(query: "notes", files: [document]).first { $0.id == .file(document.path) }
         )
         #expect(fileRow.kind == .file(document))
         #expect(fileRow.title == "notes.txt")
@@ -109,18 +109,17 @@ struct UnifiedSearchTests {
             catalog: catalog,
             recents: [],
             query: "orbit",
-            applications: [app],
-            files: [file]
+            applications: [app]
         ).flatMap(\.rows)
         let ids = rows.map(\.id)
         let appIndex = try #require(ids.firstIndex(of: .application(app.id)))
         let commandIndex = try #require(ids.firstIndex(of: .command(custom.id)))
-        let fileIndex = try #require(ids.firstIndex(of: .file(file.path)))
         #expect(appIndex < commandIndex)
-        #expect(commandIndex < fileIndex)
+        #expect(rows.last?.id == .fileSearch)
+        #expect(!rows.contains { $0.id == .file(file.path) })
     }
 
-    @Test func equalScoresOrderCommandThenApplicationThenFile() throws {
+    @Test func equalScoresOrderCommandThenApplicationAndAppendFileSearchAction() throws {
         let custom = Fixture.custom("left-extra", title: "Left x-half")
         let catalog = CommandCatalog(custom: [custom])
         let command = try #require(catalog[custom.id])
@@ -135,15 +134,14 @@ struct UnifiedSearchTests {
             catalog: catalog,
             recents: [],
             query: "left half",
-            applications: [app],
-            files: [file]
+            applications: [app]
         ).flatMap(\.rows)
         let ids = rows.map(\.id)
         let commandIndex = try #require(ids.firstIndex(of: .command(custom.id)))
         let appIndex = try #require(ids.firstIndex(of: .application(app.id)))
-        let fileIndex = try #require(ids.firstIndex(of: .file(file.path)))
         #expect(commandIndex < appIndex)
-        #expect(appIndex < fileIndex)
+        #expect(rows.last?.id == .fileSearch)
+        #expect(!ids.contains(.file(file.path)))
     }
 
     @Test func tieBreakSortsAppsByNameThenIDAndFilesByNameThenPath() throws {
@@ -164,61 +162,47 @@ struct UnifiedSearchTests {
 
         let fileZ = FileItem(path: "~/Z/Report.txt", name: "Report.txt", directory: "~/Z", isDirectory: false)
         let fileA = FileItem(path: "~/A/report.txt", name: "report.txt", directory: "~/A", isDirectory: false)
-        let fileRows = SearchResults.sections(
-            catalog: catalog,
-            recents: [],
-            query: "report.txt",
-            files: [fileZ, fileA]
-        ).flatMap(\.rows).filter {
-            if case .file = $0.kind { return true }
-            return false
-        }
+        let fileRows = SearchResults.fileSearchRows(query: "report.txt", files: [fileZ, fileA])
         #expect(fileRows.map(\.id) == [.file(fileA.path), .file(fileZ.path)])
     }
 
-    @Test func fileRowsAreCappedAtSixKeepingHighestScores() {
-        let catalog = CommandCatalog()
+    @Test func fileSearchRowsDropOldSixCapAndCapAtFortyKeepingHighestScores() {
         let files = (0..<8).map { Fixture.fileItem("znotes-\($0).txt") }
-        let rows = SearchResults.sections(catalog: catalog, recents: [], query: "znotes", files: files).flatMap(\.rows)
-        #expect(rows.count == 6)
-        #expect(rows.map(\.title) == (0..<6).map { "znotes-\($0).txt" })
+        let rows = SearchResults.fileSearchRows(query: "znotes", files: files)
+        #expect(rows.count == 8)
+        #expect(rows.map(\.title) == (0..<8).map { "znotes-\($0).txt" })
 
         let exact = Fixture.fileItem("znotes")
-        let mixedFiles = files + [exact]
-        let mixedRows = SearchResults.sections(catalog: catalog, recents: [], query: "znotes", files: mixedFiles).flatMap(\.rows)
-        #expect(mixedRows.map(\.title) == ["znotes"] + (0..<5).map { "znotes-\($0).txt" })
+        let mixedRows = SearchResults.fileSearchRows(query: "znotes", files: files + [exact])
+        #expect(mixedRows.map(\.title) == ["znotes"] + (0..<8).map { "znotes-\($0).txt" })
+
+        let many = (0..<45).map { Fixture.fileItem(String(format: "znotes-%02d.txt", $0)) } + [exact]
+        let capped = SearchResults.fileSearchRows(query: "znotes", files: many)
+        #expect(capped.count == 40)
+        #expect(capped.first?.title == "znotes")
+        #expect(capped.dropFirst().map(\.title) == (0..<39).map { String(format: "znotes-%02d.txt", $0) })
     }
 
-    @Test func localRowsAreCappedAtFortyAndFilesAtSixWhenMixedWithApps() {
+    @Test func localRowsAreCappedAtFortyAndFileSearchActionIsExtra() {
         let catalog = CommandCatalog()
 
         let apps = (0..<45).map { Fixture.app(String(format: "zbulk %02d", $0)) }
         let rows = SearchResults.sections(catalog: catalog, recents: [], query: "zbulk", applications: apps).flatMap(\.rows)
-        #expect(rows.count == 40)
-        #expect(rows.map(\.title) == (0..<40).map { String(format: "zbulk %02d", $0) })
-
-        let appItems = (0..<10).map { Fixture.app("zapp \($0)") }
-        let files = (0..<8).map { Fixture.fileItem("zapp-\($0).txt") }
-        let mixed = SearchResults.sections(
-            catalog: catalog,
-            recents: [],
-            query: "zapp",
-            applications: appItems,
-            files: files
-        ).flatMap(\.rows)
-        #expect(mixed.count == 16)
-        #expect(mixed.prefix(10).map(\.title) == appItems.map(\.name))
-        #expect(mixed.suffix(6).map(\.title) == (0..<6).map { "zapp-\($0).txt" })
+        #expect(rows.count == 41)
+        #expect(rows.prefix(40).map(\.title) == (0..<40).map { String(format: "zbulk %02d", $0) })
+        #expect(rows.last?.id == .fileSearch)
+        #expect(!rows.contains { $0.id == .webSearch })
     }
 
     @Test func calculatorRowIsPinnedFirstAndNotCountedAgainstLocalCap() {
         let catalog = CommandCatalog()
         let apps = (0..<45).map { Fixture.app(String(format: "2+2 App %02d", $0)) }
         let rows = SearchResults.sections(catalog: catalog, recents: [], query: "2+2", applications: apps).flatMap(\.rows)
-        #expect(rows.count == 41)
+        #expect(rows.count == 42)
         #expect(rows.first?.id == .calculator)
         #expect(rows.first?.kind == .calculator(expression: "2+2", result: "4"))
-        #expect(rows.dropFirst().map(\.title) == (0..<40).map { String(format: "2+2 App %02d", $0) })
+        #expect(rows.dropFirst().dropLast().map(\.title) == (0..<40).map { String(format: "2+2 App %02d", $0) })
+        #expect(rows.last?.id == .fileSearch)
         #expect(!rows.contains { $0.id == .webSearch })
 
         let custom = Fixture.custom("calc-command", title: "2+2")
@@ -226,14 +210,16 @@ struct UnifiedSearchTests {
         let mixed = SearchResults.sections(catalog: catalogWithCustom, recents: [], query: "2+2").flatMap(\.rows)
         #expect(mixed.first?.id == .calculator)
         #expect(mixed.contains { $0.id == .command(custom.id) })
+        #expect(mixed.last?.id == .fileSearch)
     }
 
     @Test func commandOrderingIsUnchangedWhenNoAmbientItemsMatch() {
         let catalog = CommandCatalog()
         let query = "half"
         let rows = SearchResults.sections(catalog: catalog, recents: [], query: query).flatMap(\.rows)
-        #expect(rows.map(\.id) == catalog.ranked(matching: query).map { .command($0) })
-        #expect(rows.map(\.id) == [
+        let commandIDs: [ResultID] = catalog.ranked(matching: query).map { .command($0) }
+        #expect(rows.map(\.id) == commandIDs + [.fileSearch])
+        #expect(rows.dropLast().map(\.id) == [
             .command(.leftHalf),
             .command(.rightHalf),
             .command(.topHalf),
@@ -244,8 +230,7 @@ struct UnifiedSearchTests {
             catalog: catalog,
             recents: [],
             query: query,
-            applications: [Fixture.app("Zzzz")],
-            files: [Fixture.fileItem("qqqq.txt")]
+            applications: [Fixture.app("Zzzz")]
         ).flatMap(\.rows)
         #expect(ambient == rows)
     }
@@ -254,15 +239,13 @@ struct UnifiedSearchTests {
         let catalog = CommandCatalog()
         let app = Fixture.app("Safari")
         let setting = Fixture.setting("Wi‑Fi", id: "com.apple.wifi-settings-extension", keywords: ["wifi"])
-        let file = Fixture.fileItem("notes.txt")
         for query in ["", "   "] {
             let sections = SearchResults.sections(
                 catalog: catalog,
                 recents: [],
                 query: query,
                 applications: [app],
-                settings: [setting],
-                files: [file]
+                settings: [setting]
             )
             let rows = sections.flatMap(\.rows)
             #expect(sections.first?.title == "Window")

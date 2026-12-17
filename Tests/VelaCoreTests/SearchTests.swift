@@ -26,15 +26,22 @@ struct SearchTests {
         _ = driver.send(.queryChanged("zzz"))
         let view = try #require(driver.state.launcherView)
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.flatMap(\.rows).map(\.id) == [.webSearch])
+        #expect(search.sections.flatMap(\.rows).map(\.id) == [.fileSearch, .webSearch])
         #expect(search.emptyMessage == nil)
-        #expect(search.selected == .webSearch)
+        #expect(search.selected == .fileSearch)
 
         _ = driver.send(.queryChanged("!!!"))
+        let actionView = try #require(driver.state.launcherView)
+        let action = try #require(Fixture.searchView(actionView))
+        #expect(action.sections.flatMap(\.rows).map(\.id) == [.fileSearch])
+        #expect(action.emptyMessage == nil)
+        #expect(action.selected == .fileSearch)
+
+        _ = driver.send(.queryChanged("!"))
         let noneView = try #require(driver.state.launcherView)
         let none = try #require(Fixture.searchView(noneView))
         #expect(none.sections.isEmpty)
-        #expect(none.emptyMessage == "No results for \"!!!\".")
+        #expect(none.emptyMessage == "No results for \"!\".")
         #expect(none.selected == nil)
     }
 
@@ -171,6 +178,8 @@ struct SearchTests {
         #expect(search.sections.first?.rows.first?.id == .command(.toggleFullscreen))
         #expect(search.selected == .command(.toggleFullscreen))
         #expect(search.emptyMessage == nil)
+        #expect(search.emptyHint == "Try \"safari\", \"left\", or \"2+2\".")
+        #expect(search.placeholder == "Search apps, files, and commands")
         #expect(search.hints == ["↑↓ Navigate", "↵ Run", "esc Close"])
         #expect(search.sections.last?.rows.map(\.id) == [.command(notes.id)])
 
@@ -204,15 +213,15 @@ struct SearchTests {
         let web = try #require(Fixture.searchView(webView))
         #expect(web.sections.count == 1)
         #expect(web.sections.first?.title == nil)
-        #expect(web.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(web.selected == .webSearch)
+        #expect(web.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(web.selected == .fileSearch)
         #expect(web.emptyMessage == nil)
 
-        let emptyView = try Fixture.firstPresentedView(driver.send(.queryChanged("!!!")))
+        let emptyView = try Fixture.firstPresentedView(driver.send(.queryChanged("!")))
         let empty = try #require(Fixture.searchView(emptyView))
         #expect(empty.sections.isEmpty)
         #expect(empty.selected == nil)
-        #expect(empty.emptyMessage == "No results for \"!!!\".")
+        #expect(empty.emptyMessage == "No results for \"!\".")
     }
 
     @Test func whitespaceOnlyQueryShowsGroupedDefaults() throws {

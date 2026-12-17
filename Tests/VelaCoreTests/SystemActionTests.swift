@@ -77,7 +77,7 @@ struct SystemActionTests {
         let catalog = CommandCatalog()
 
         let bare = SearchResults.sections(catalog: catalog, recents: [], query: "zzzz").flatMap(\.rows)
-        #expect(bare.map(\.id) == [.webSearch])
+        #expect(bare.map(\.id) == [.fileSearch, .webSearch])
 
         let cases: [(String, SystemAction)] = [
             ("shutdown", .shutDown),
@@ -87,47 +87,33 @@ struct SystemActionTests {
         ]
         for (query, action) in cases {
             let rows = SearchResults.sections(catalog: catalog, recents: [], query: query).flatMap(\.rows)
-            #expect(rows.map(\.id) == [.systemAction(action)], "query \(query)")
+            #expect(rows.map(\.id) == [.systemAction(action), .fileSearch], "query \(query)")
             #expect(!rows.contains { $0.id == .webSearch }, "query \(query)")
         }
     }
 
-    @Test func mergeTieOrderingRespectsPriorityAndFileCap() throws {
+    @Test func mergeTieOrderingRespectsPriorityAndAppendsFileSearchAction() throws {
         let catalog = CommandCatalog()
         let app = Fixture.app("Shut Down", id: "app-shut-down")
         let setting = Fixture.setting("Shut Down", id: "setting-shut-down")
-        let file = Fixture.fileItem("Shut Down")
 
         #expect(FuzzySearch.score(query: "down shut", action: .shutDown) == 14400)
         #expect(FuzzySearch.score(query: "down shut", application: app) == 14400)
         #expect(FuzzySearch.score(query: "down shut", setting: setting) == 14400)
-        #expect(FuzzySearch.score(query: "down shut", file: file) == 12000)
 
         let rows = SearchResults.sections(
             catalog: catalog,
             recents: [],
             query: "down shut",
             applications: [app],
-            settings: [setting],
-            files: [file]
+            settings: [setting]
         ).flatMap(\.rows)
         #expect(rows.map(\.id) == [
             .application(app.id),
             .setting(setting.id),
             .systemAction(.shutDown),
-            .file(file.path)
+            .fileSearch
         ])
-
-        let files = (0..<8).map { Fixture.fileItem("shutdown-\($0).txt") }
-        let capped = SearchResults.sections(
-            catalog: catalog,
-            recents: [],
-            query: "shutdown",
-            files: files
-        ).flatMap(\.rows)
-        #expect(capped.count == 7)
-        #expect(capped.prefix(6).map(\.id) == (0..<6).map { .file(files[$0].path) })
-        #expect(capped.last?.id == .systemAction(.shutDown))
     }
 
     @Test func systemActionsCountTowardFortyRowCap() {
@@ -139,9 +125,10 @@ struct SystemActionTests {
             query: "shut down",
             applications: apps
         ).flatMap(\.rows)
-        #expect(rows.count == 40)
+        #expect(rows.count == 41)
         #expect(rows.first?.id == .systemAction(.shutDown))
-        #expect(rows.dropFirst().map(\.title) == (0..<39).map { String(format: "Shut Down %02d", $0) })
+        #expect(rows.dropFirst().dropLast().map(\.title) == (0..<39).map { String(format: "Shut Down %02d", $0) })
+        #expect(rows.last?.id == .fileSearch)
     }
 
     @Test func submittingSystemActionEmitsRunActionAndClearsState() throws {
