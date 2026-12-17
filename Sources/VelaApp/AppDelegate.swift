@@ -11,6 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             exit(0)
         }
         let options = LaunchOptions.parse(CommandLine.arguments)
+        if let labError = options.designLabError {
+            print("design-lab: \(labError)")
+            exit(2)
+        }
         if let lab = options.designLab {
             let labController = DesignLabController(
                 inputURL: lab.inputURL,

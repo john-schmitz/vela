@@ -87,7 +87,6 @@ capture_query() {
 stop_preview
 rm -rf "$OUT" "$PREVIEW"
 mkdir -p "$OUT"
-rm -f "$OUT/preview-config.json" "$OUT/preview-config.json.bak"
 "$SWIFTC" -sdk "$SDK" Scripts/window-probe.swift -o "$OUT/window-probe"
 
 make app >"$OUT/build.log"

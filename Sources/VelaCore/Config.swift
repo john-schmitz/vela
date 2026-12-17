@@ -640,66 +640,37 @@ public enum ConfigEditing {
     public static func apply(_ edit: ConfigEdit, to config: Config) -> Result<Config, [ConfigWarning]> {
         switch edit {
         case .setHotkey(let preset):
-            return setHotkey(preset, in: config)
-        case .setHalfRepeat(let mode):
-            return setHalfRepeat(mode, in: config)
-        case .upsertCustomCommand(let command, let replacing):
-            return upsert(command, replacing: replacing, in: config)
-        case .deleteCustomCommand(let id):
-            return delete(id, in: config)
-        }
-    }
-
-    private static func setHotkey(
-        _ preset: HotkeyPreset,
-        in config: Config
-    ) -> Result<Config, [ConfigWarning]> {
-        var updated = config
-        updated.hotkey = preset
-        return .success(updated)
-    }
-
-    private static func setHalfRepeat(
-        _ mode: HalfRepeatMode,
-        in config: Config
-    ) -> Result<Config, [ConfigWarning]> {
-        var updated = config
-        updated.halfRepeat = mode
-        return .success(updated)
-    }
-
-    private static func upsert(
-        _ command: CustomCommand,
-        replacing: CommandID?,
-        in config: Config
-    ) -> Result<Config, [ConfigWarning]> {
-        let draft = CustomCommandDraft(
-            id: command.id.rawValue,
-            title: command.title,
-            keywords: command.keywords,
-            frame: command.frame
-        )
-        switch CustomCommandRules.makeCommand(draft, against: config, replacing: replacing) {
-        case .failure(let warnings):
-            return .failure(warnings)
-        case .success(let normalized):
             var updated = config
-            if let replacing, let index = updated.customCommands.firstIndex(where: { $0.id == replacing }) {
-                updated.customCommands[index] = normalized
-            } else {
-                updated.customCommands.append(normalized)
+            updated.hotkey = preset
+            return .success(updated)
+        case .setHalfRepeat(let mode):
+            var updated = config
+            updated.halfRepeat = mode
+            return .success(updated)
+        case .upsertCustomCommand(let command, let replacing):
+            let draft = CustomCommandDraft(
+                id: command.id.rawValue,
+                title: command.title,
+                keywords: command.keywords,
+                frame: command.frame
+            )
+            switch CustomCommandRules.makeCommand(draft, against: config, replacing: replacing) {
+            case .failure(let warnings):
+                return .failure(warnings)
+            case .success(let normalized):
+                var updated = config
+                if let replacing, let index = updated.customCommands.firstIndex(where: { $0.id == replacing }) {
+                    updated.customCommands[index] = normalized
+                } else {
+                    updated.customCommands.append(normalized)
+                }
+                return .success(updated)
             }
+        case .deleteCustomCommand(let id):
+            var updated = config
+            updated.customCommands.removeAll { $0.id == id }
             return .success(updated)
         }
-    }
-
-    private static func delete(
-        _ id: CommandID,
-        in config: Config
-    ) -> Result<Config, [ConfigWarning]> {
-        var updated = config
-        updated.customCommands.removeAll { $0.id == id }
-        return .success(updated)
     }
 }
 

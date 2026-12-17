@@ -51,6 +51,7 @@ private struct JSONKey: CodingKey {
     }
 }
 
+/// Exact-number JSON parse for design tokens. `JSONSerialization` rounds some decimal doubles.
 enum RawJSON: Decodable {
     case object([String: RawJSON])
     case array([RawJSON])

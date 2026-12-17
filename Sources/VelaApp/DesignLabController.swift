@@ -79,9 +79,7 @@ final class DesignLabController {
                 print("design-lab: warning: \(warningLine(warning))")
             }
             var lines = decoded.warnings.map { "warning: \(warningLine($0))" }
-            let message = decoded.warnings.isEmpty
-                ? "Variant file couldn't be decoded."
-                : decoded.warnings.map(warningLine).joined(separator: "; ")
+            let message = decoded.warnings.map(warningLine).joined(separator: "; ")
             lines.append("error: \(message)")
             writeReport(lines)
             writeDone(error: message)
@@ -102,7 +100,7 @@ final class DesignLabController {
                 design: variant.design
             )
             CATransaction.flush()
-            await settle()
+            await waitForPanelToSettle()
             let slug = uniqueSlug(for: variant.name, index: index, used: &usedSlugs)
             let ready = readyContents(index: index, slug: slug, variant: variant, panel: panel)
             do {
@@ -167,7 +165,8 @@ final class DesignLabController {
         ].joined(separator: "\n") + "\n"
     }
 
-    private func settle() async {
+    private func waitForPanelToSettle() async {
+        // Give AppKit time to paint the new panel frame and material before the shell captures it.
         await Task.yield()
         try? await Task.sleep(nanoseconds: 250_000_000)
     }
@@ -294,7 +293,7 @@ final class DesignLabController {
     // MARK: - Backdrop
 
     private func createBackdrop() {
-        guard let screen = ScreenGeometry.screenForPointer() ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let screen = ScreenGeometry.screenForPointer() else { return }
         let frame = screen.frame
         let window = DesignLabBackdropWindow(
             contentRect: frame,
@@ -348,9 +347,6 @@ final class DesignLabController {
     private func makeContactSheet(_ rendered: [RenderedVariant]) throws {
         let captures = try rendered.map(loadCapture)
         let count = captures.count
-        guard count > 0 else {
-            throw DesignLabFailure(message: "No captured variants to compose.")
-        }
         let columns = min(3, count)
         let rows = (count + columns - 1) / columns
         let margin: CGFloat = 32

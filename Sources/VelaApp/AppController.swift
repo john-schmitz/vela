@@ -368,7 +368,7 @@ final class AppController: NSObject {
 
         var notes: [String] = []
         if droppedWarnings {
-            notes.append("Entries skipped earlier were dropped; the original file is saved as config.json.bak.")
+            notes.append("Entries skipped earlier were dropped; the original file is saved as \(store.backupURL.lastPathComponent).")
         }
         if state.activeHotkey != candidate.hotkey {
             notes.append("Shortcut \(candidate.hotkey.displayName) is still unavailable; pick another in Settings.")
@@ -386,7 +386,7 @@ final class AppController: NSObject {
         } else {
             decoded = ConfigDecodeResult(
                 config: nil,
-                warnings: [ConfigWarning(path: "", message: "Couldn't read config.json.")]
+                warnings: [ConfigWarning(path: "", message: "Couldn't read \(store.fileURL.lastPathComponent).")]
             )
         }
 

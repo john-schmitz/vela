@@ -16,6 +16,10 @@ extension DesignColor {
     static func rgba(_ red: Double, _ green: Double, _ blue: Double, _ alpha: Double) -> DesignColor {
         DesignColor(red: red, green: green, blue: blue, alpha: alpha)
     }
+
+    static func darkSystemOrange(_ alpha: Double) -> DesignColor {
+        DesignColor(red: 1.0, green: 0.6235, blue: 0.0392, alpha: alpha)
+    }
 }
 
 public enum DesignWeight: String, CaseIterable, Equatable, Sendable {
@@ -100,8 +104,7 @@ public struct PaletteDesign: Equatable, Sendable {
     public internal(set) var hintKey: DesignColor = .white(0.76)
     public internal(set) var hintText: DesignColor = .white(0.50)
     public internal(set) var hintKeyFill: DesignColor = .white(0.11)
-    // Dark-appearance system orange #FF9F0A as sRGB doubles, alpha 0.90.
-    public internal(set) var warning = DesignColor.rgba(1.0, 0.6235, 0.0392, 0.90)
+    public internal(set) var warning = DesignColor.darkSystemOrange(0.90)
 }
 
 public struct InputDesign: Equatable, Sendable {
@@ -271,8 +274,7 @@ public struct OnboardingDesign: Equatable, Sendable {
     public internal(set) var footnoteSymbol = "info.circle.fill"
     public internal(set) var footnoteIconStyle = DesignTextStyle(size: 11.5, weight: .semibold)
     public internal(set) var footnoteTextStyle = DesignTextStyle(size: 12.5, weight: .medium)
-    // Dark-appearance system orange #FF9F0A as sRGB doubles, alpha 0.92.
-    public internal(set) var footnoteIconColor = DesignColor.rgba(1.0, 0.6235, 0.0392, 0.92)
+    public internal(set) var footnoteIconColor = DesignColor.darkSystemOrange(0.92)
     public internal(set) var footnoteTextColor: DesignColor = .white(0.68)
     public internal(set) var footnoteMaxWidth: CGFloat = 470
 }

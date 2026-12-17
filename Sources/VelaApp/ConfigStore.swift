@@ -46,13 +46,13 @@ final class ConfigStore {
             } catch {
                 let warning = ConfigWarning(
                     path: "",
-                    message: "Couldn't create config.json: \(error.localizedDescription)"
+                    message: "Couldn't create \(fileURL.lastPathComponent): \(error.localizedDescription)"
                 )
                 return (ConfigLoad(config: .default, warnings: [warning]), false)
             }
         }
         guard let data = try? Data(contentsOf: fileURL) else {
-            let warning = ConfigWarning(path: "", message: "Couldn't read config.json.")
+            let warning = ConfigWarning(path: "", message: "Couldn't read \(fileURL.lastPathComponent).")
             return (ConfigLoad(config: .default, warnings: [warning]), created)
         }
         let decoded = ConfigCodec.decode(data)
@@ -73,7 +73,7 @@ final class ConfigStore {
             try data.write(to: backupURL, options: .atomic)
             return nil
         } catch {
-            return .writeFailed("Couldn't back up config.json before saving: \(error.localizedDescription)")
+            return .writeFailed("Couldn't back up \(fileURL.lastPathComponent) before saving: \(error.localizedDescription)")
         }
     }
 

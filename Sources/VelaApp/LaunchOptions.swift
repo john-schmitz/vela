@@ -11,6 +11,7 @@ struct LaunchOptions: Equatable {
     var uiTestArgument: String?
     var configFile: URL?
     var designLab: DesignLabLaunch?
+    var designLabError: String?
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -19,6 +20,7 @@ struct LaunchOptions: Equatable {
         var labInput: URL?
         var labWork: URL?
         var labOutput: URL?
+        var sawDesignLabFlag = false
         while index < args.count {
             let argument = args[index]
             switch argument {
@@ -35,16 +37,19 @@ struct LaunchOptions: Equatable {
                     index += 1
                 }
             case "--design-lab":
+                sawDesignLabFlag = true
                 if index + 1 < args.count {
                     labInput = fileURL(args[index + 1])
                     index += 1
                 }
             case "--design-work":
+                sawDesignLabFlag = true
                 if index + 1 < args.count {
                     labWork = fileURL(args[index + 1])
                     index += 1
                 }
             case "--design-output":
+                sawDesignLabFlag = true
                 if index + 1 < args.count {
                     labOutput = fileURL(args[index + 1])
                     index += 1
@@ -59,6 +64,8 @@ struct LaunchOptions: Equatable {
         }
         if let input = labInput, let work = labWork, let output = labOutput {
             options.designLab = DesignLabLaunch(inputURL: input, workURL: work, outputURL: output)
+        } else if sawDesignLabFlag {
+            options.designLabError = "--design-lab, --design-work, and --design-output must be passed together."
         }
         return options
     }
