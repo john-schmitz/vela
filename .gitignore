@@ -1,5 +1,29 @@
-.build/
-.swiftpm/
-dist/
+# Ignore everything by default.
+*
+
+# Core project files.
+!.gitignore
+!Makefile
+!Package.swift
+!README.md
+!LICENSE
+
+# Core project directories.
+!Resources/
+!Resources/**
+!Scripts/
+!Scripts/**
+!Sources/
+!Sources/**
+!Tests/
+!Tests/**
+
+# Design variant data used by design-lab.
+!design/
+design/**
+!design/design-variants.json
+!design/design-variants-20.json
+
+# Local junk inside allowed directories.
 .DS_Store
 *.xcuserstate

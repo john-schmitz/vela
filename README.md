@@ -350,7 +350,7 @@ The command builds the app once, re-signs an isolated `dist/VelaDesignLab.app` b
 
 The script prints the variant report and warning paths when it finishes. Invalid design tokens still render with their fallback values and appear as warnings in the report, manifest, and contact-sheet detail line. The lab needs a graphical session and Screen Recording permission for the shell that runs `screencapture`, the same requirement as `make smoke`. It does not need Accessibility permission, does not register hotkeys, and never reads or writes your real config file or touches the installed app.
 
-The 20-variant exploration set is `design/design-variants-20.json`. The rendered contact sheet, per-variant notes, and recommendations are in `design/EXPLORATION_ROUND_1.md`.
+The 20-variant sample set is `design/design-variants-20.json`. Render it with `make design-lab VARIANTS=design/design-variants-20.json`.
 
 ## Deeplinks
 
@@ -473,19 +473,3 @@ pkill -f 'dist/VelaPreview.app/Contents/MacOS/Vela'
 The preview flags only bypass the permission screen for screenshots and layout checks. Commands still require real Accessibility permission, and preview mode does not request Files-and-Folders access.
 
 Configuration lives at `~/Library/Application Support/Vela/config.json`. Accessibility permission cannot be granted from tests, so `make test` covers the pure core, and real window movement is checked with the deeplink commands in [Deeplinks](#deeplinks) after you grant access.
-
-## Design notes
-
-The architecture and design decision record live in `design/`:
-
-- `design/BRIEF.md` records the v1 scope and behavior policies.
-- `design/SYNTHESIS.md` is the implementation contract for window management and the shell.
-- `design/SPOTLIGHT.md` records the Round 2 Spotlight search contract.
-- `design/SETTINGS.md` records the System Settings pane search follow-up.
-- `design/DESIGN_ITERATION.md` records the config-driven launcher design model, schema, and design lab contract.
-- `design/EXPLORATION_ROUND_1.md` compares 20 rendered launcher design variants and records picks for the next round.
-- `design/design-variants.json` and `design/design-variants-20.json` are sample and exploration variant sets for `make design-lab`.
-- `design/architect-runners/candidate-a/design.md` and `design/architect-runners/candidate-b/design.md` are the two explored design-lab architectures.
-- `design/REVIEW.md` records the adversarial review verdict and resolutions.
-- `design/candidate-1/design.md` and `design/candidate-2/design.md` are the two explored designs.
-- `design/RUBRIC.md` is the scoring rubric used to pick between them.
