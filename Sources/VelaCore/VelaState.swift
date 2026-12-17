@@ -560,6 +560,7 @@ public struct VelaState: Sendable {
                 guard let command = catalog[commandID] else { return [] }
                 if command.takesArgument {
                     if command.requiresTarget, session.target == nil {
+                        repeatState = nil
                         return earlyFailure(
                             message: absenceMessage(session.targetAbsence ?? .noWindow),
                             target: nil,
@@ -855,6 +856,8 @@ public struct VelaState: Sendable {
         deeplinkRefocus: pid_t? = nil
     ) -> [Effect] {
         let displayForHUD = hudDisplay(for: target, session: session, layout: layout, pointer: pointer)
+        let continuation = repeatState
+        repeatState = nil
 
         guard let command = catalog[commandID] else {
             return earlyFailure(
@@ -918,7 +921,6 @@ public struct VelaState: Sendable {
         }
 
         if case .desktop(let step) = command.action {
-            repeatState = nil
             return emitSuccess(
                 command: command,
                 operation: .desktopKey(step),
@@ -942,9 +944,6 @@ public struct VelaState: Sendable {
                 deeplinkRefocus: deeplinkRefocus
             )
         }
-
-        let continuation = repeatState
-        repeatState = nil
 
         let planned = plan(
             command: command,
