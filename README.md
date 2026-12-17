@@ -252,6 +252,103 @@ Open Settings from the Vela menu bar item or with `⌘,` while Vela is active.
 
 If a shortcut cannot be registered, Vela keeps the previous working shortcut and leaves the configuration unchanged.
 
+## Visual design
+
+The launcher's visual design is loaded from an optional `design` object in `~/Library/Application Support/Vela/config.json`. Every field is optional. Omitted fields keep their defaults, and the defaults reproduce the current 680×420 launcher. For example:
+
+```json
+{
+  "design": {
+    "panel": {
+      "width": 720,
+      "height": 440,
+      "cornerRadius": 24,
+      "material": "popover",
+      "fill": [0.06, 0.03, 0.14, 0.34],
+      "border": { "color": "#C4B5FD40", "width": 1 },
+      "shadow": true,
+      "placement": { "anchor": "center", "offsetX": 0, "topFraction": 0.12 }
+    },
+    "palette": {
+      "selectionFill": "#A78BFA38",
+      "selectionStroke": "#C4B5FD52"
+    },
+    "input": { "height": 32, "style": { "size": 22, "weight": "medium" } },
+    "results": {
+      "row": {
+        "height": 54,
+        "cornerRadius": 14,
+        "titleStyle": { "size": 16, "weight": "semibold" }
+      }
+    },
+    "icons": { "size": 32, "cornerRadiusRatio": 0.34 },
+    "commands": {
+      "categories": { "halves": { "color": "#EC4899FF" } },
+      "calculator": { "color": "#F97316FF" },
+      "overrides": { "left-half": { "symbol": "rectangle.lefthalf.inset.filled" } }
+    }
+  }
+}
+```
+
+Colors use sRGB. Write a color as a four-number array `[r, g, b, a]` with each component from 0 to 1, or as hex `#RRGGBB` or `#RRGGBBAA`. Encoded configs use the array form.
+
+`panel.material` accepts `hud`, `sidebar`, `popover`, `menu`, `header`, `underWindow`, `content`, `window`, and `none`. With `none`, the panel draws only its `fill` color. `panel.placement.anchor` accepts `left`, `center`, and `right`. `topFraction` is the distance from the visible screen top to the panel top as a fraction of the visible height. `offsetX` shifts the panel in points. The panel always stays inside the visible frame.
+
+The remaining design groups are `search`, `footer`, `argument`, `onboarding`, and `palette`. The field tables in `Sources/VelaCore/DesignCodec.swift` list every JSON key, and the defaults live in `Sources/VelaCore/Design.swift`. The model covers panel geometry and chrome, palette roles, input and typography styles, search layout, result rows and section headers, empty state, footer badges, argument feedback cards, onboarding tile, buttons, and footnote styles, icon chrome, and command accents.
+
+If a token has an invalid value, Vela uses that token's default and warns with its exact path, such as `design.panel.width`. Other tokens in the same file still apply. Unknown keys also warn and are ignored. Warnings appear in Settings and increase the launcher footer warning count. Choose **Reload Config** from the menu bar or Settings to apply an edited file. The launcher resizes, repositions, and restyles through the normal config transaction. Saving from Settings writes only tokens that differ from defaults, so a file without a `design` object stays that way.
+
+## Design lab
+
+Use the design lab to render several named JSON design values side by side. The default variant file is `design/design-variants.json`:
+
+```sh
+make design-lab
+make design-lab VARIANTS=path/to/variants.json
+./Scripts/design-lab.sh path/to/variants.json
+```
+
+A variant file is a JSON array of 1 to 24 objects. Each object has a required unique `name` of at most 80 characters, an optional `scene` (`search`, `argument`, or `onboarding`; the default is `search`), and an optional partial `design` object using the same shape as `config.json`:
+
+```json
+[
+  {
+    "name": "baseline",
+    "scene": "search",
+    "design": {}
+  },
+  {
+    "name": "compact-amber",
+    "scene": "search",
+    "design": {
+      "panel": { "width": 580, "height": 372, "cornerRadius": 26 },
+      "palette": { "selectionFill": [1, 0.72, 0.26, 0.22] }
+    }
+  },
+  {
+    "name": "onboarding-coral",
+    "scene": "onboarding",
+    "design": {
+      "onboarding": {
+        "buttonShape": "rounded",
+        "primaryGradient": { "start": "#FF7A59FF", "end": "#E5484DFF" }
+      }
+    }
+  }
+]
+```
+
+The command builds the app once, re-signs an isolated `dist/VelaDesignLab.app` bundle with bundle ID `dev.john.vela.designlab`, and renders every variant through the real launcher panel over a dark backdrop. For each variant it checks that the panel window bounds match the resolved `panel.width` and `panel.height`, captures the window with `screencapture`, and writes:
+
+- `dist/design/<slug>.png` for each variant.
+- `dist/design/contact-sheet.png` with labeled captures in variant order.
+- `dist/design/manifest.json` with each variant's file, scene, resolved size, and warning paths.
+
+The script prints the variant report and warning paths when it finishes. Invalid design tokens still render with their fallback values and appear as warnings in the report, manifest, and contact-sheet detail line. The lab needs a graphical session and Screen Recording permission for the shell that runs `screencapture`, the same requirement as `make smoke`. It does not need Accessibility permission, does not register hotkeys, and never reads or writes your real config file or touches the installed app.
+
+The 20-variant exploration set is `design/design-variants-20.json`. The rendered contact sheet, per-variant notes, and recommendations are in `design/EXPLORATION_ROUND_1.md`.
+
 ## Deeplinks
 
 Vela registers the `vela://` URL scheme. Deeplinks run the same commands as the launcher without opening the panel. Use `open -g` so the current app stays frontmost. Plain `open` lets LaunchServices bring Vela forward before the link arrives; Vela remembers the app that was active before that activation, so command links still target its focused window.
@@ -319,16 +416,17 @@ These Spotlight features are also out of scope:
 ## Development
 
 ```sh
-make test     # run the VelaCore Swift Testing suite
-make build    # debug build of the package
-make app      # release build, Vela.app assembly, ad-hoc codesign into dist/
-make install  # build and copy Vela.app to /Applications
-make run      # build and open dist/Vela.app
-make smoke    # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
-make clean    # remove build products and dist/
+make test       # run the VelaCore Swift Testing suite
+make build      # debug build of the package
+make app        # release build, Vela.app assembly, ad-hoc codesign into dist/
+make install    # build and copy Vela.app to /Applications
+make run        # build and open dist/Vela.app
+make smoke      # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
+make design-lab # render design/design-variants.json to PNGs and a contact sheet in dist/design/
+make clean      # remove build products and dist/
 ```
 
-`make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed, skips hotkey registration in that copy, addresses links to that copy only, captures screenshots for window-command, application, calculator, file, web-search, and HUD states in `dist/verify/`, quits only the preview process, and unregisters the preview bundle from LaunchServices so `vela://` links continue to open your installed app. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders.
+`make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed and an isolated config file at `dist/verify/preview-config.json`, skips hotkey registration in that copy, addresses links to that copy only, captures screenshots for window-command, application, calculator, file, web-search, and HUD states in `dist/verify/`, quits only the preview process, and unregisters the preview bundle from LaunchServices so `vela://` links continue to open your installed app. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders. Because smoke uses its own config file, the 680×420 assertion still checks the default design after you customize your own config.
 
 This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
 
@@ -354,6 +452,13 @@ To open the argument step directly for layout checks, pass a command ID that tak
 open -n dist/Vela.app --args --ui-test --ui-test-argument resize-window
 ```
 
+To test a design against an alternate config file without touching your real config, pass `--config`:
+
+```sh
+open -n dist/Vela.app --args --ui-test --config "$PWD/design/scratch-config.json"
+open -a "$PWD/dist/Vela.app" "vela://launcher?query=left"
+```
+
 When an installed Vela is already running, use the preview copy built by `make smoke` so the two instances stay separate:
 
 ```sh
@@ -374,6 +479,10 @@ The architecture and design decision record live in `design/`:
 - `design/SYNTHESIS.md` is the implementation contract for window management and the shell.
 - `design/SPOTLIGHT.md` records the Round 2 Spotlight search contract.
 - `design/SETTINGS.md` records the System Settings pane search follow-up.
+- `design/DESIGN_ITERATION.md` records the config-driven launcher design model, schema, and design lab contract.
+- `design/EXPLORATION_ROUND_1.md` compares 20 rendered launcher design variants and records picks for the next round.
+- `design/design-variants.json` and `design/design-variants-20.json` are sample and exploration variant sets for `make design-lab`.
+- `design/architect-runners/candidate-a/design.md` and `design/architect-runners/candidate-b/design.md` are the two explored design-lab architectures.
 - `design/REVIEW.md` records the adversarial review verdict and resolutions.
 - `design/candidate-1/design.md` and `design/candidate-2/design.md` are the two explored designs.
 - `design/RUBRIC.md` is the scoring rubric used to pick between them.

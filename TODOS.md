@@ -58,8 +58,8 @@
   - [x] **Independent workstreams.** Core design model/config decoding and tests; then app theme wiring, panel updating, design lab script, docs.
   - [x] **Shared mutable state.** Lead owns Package.swift, Makefile, design docs, TODOS.md, sample variants, git index, and final verification; delegates own disjoint files and do not commit.
   - [x] **Smallest safe decomposition.** Sequential core then app owner because the app compiles against the frozen VelaCore design API; one app owner keeps theming and lab harness aligned.
-- [ ] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff.
-- [ ] 5. Verify on the matching surface. (Tests, debug/release build, real design-lab contact sheet, `make smoke`, screenshots.)
-- [ ] 6. Commit small, ordered, verified units. (Checkpoint commits on branch `design/config-iteration`, worktree `/Users/john/Documents/vela-design-iteration`; never master/main.)
-- [ ] 7. If the design is contested, `interrogate` before shipping. (Evaluate after implementation review.)
-- [ ] 8. Run Opening a PR. (skip: local-only repo, no remote)
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (Core owner: `Sources/VelaCore/Design*.swift`, Config integration, 31 tests; lead review added COW comment. App owner: theme conversion/environment, view/panel/store/options/AppDelegate wiring, `DesignLabController`, `Scripts/design-lab.sh`, smoke isolation; lead reviewed diff, ran 254 tests, smoke, sample lab, and 20-variant lab.)
+- [x] 5. Verify on the matching surface. (254 tests, release/app build, `make smoke` all PASS at 680×420, sample design lab 6/6 zero warnings, 20-variant exploration 20/20 captures zero warnings with window-bounds assertions and 1672×2924 contact sheet; installed app PID and real config unchanged; manual real-AX movement/live-reload click-through not re-run and flagged in design doc.)
+- [x] 6. Commit small, ordered, verified units. (Three commits on branch `design/config-iteration` in `/Users/john/Documents/vela-design-iteration`: design synthesis docs, core model `51bc170`, app/lab `cdfbe14`, and docs/exploration.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: both architecture candidates converged; cross-judge scored B 27/30 vs A 25/30 and lead grafted review fixes; no unresolved design disagreement.)
+- [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
