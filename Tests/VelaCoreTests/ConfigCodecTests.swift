@@ -53,9 +53,9 @@ struct ConfigCodecTests {
     }
 
     @Test func presetRawValuesDisplayNamesAndDefaults() {
-        #expect(HotkeyPreset.allCases == [.optionSpace, .controlSpace, .controlOptionSpace, .optionShiftSpace, .optionCommandSpace])
-        #expect(HotkeyPreset.allCases.map(\.rawValue) == ["option-space", "control-space", "control-option-space", "option-shift-space", "option-command-space"])
-        #expect(HotkeyPreset.allCases.map(\.displayName) == ["⌥Space", "⌃Space", "⌃⌥Space", "⇧⌥Space", "⌥⌘Space"])
+        #expect(HotkeyPreset.allCases == [.optionSpace, .controlSpace, .controlOptionSpace, .optionShiftSpace, .optionCommandSpace, .commandSpace])
+        #expect(HotkeyPreset.allCases.map(\.rawValue) == ["option-space", "control-space", "control-option-space", "option-shift-space", "option-command-space", "command-space"])
+        #expect(HotkeyPreset.allCases.map(\.displayName) == ["⌥Space", "⌃Space", "⌃⌥Space", "⇧⌥Space", "⌥⌘Space", "⌘Space"])
 
         #expect(HalfRepeatMode.allCases == [.snap, .cycle, .nextDisplay])
         #expect(HalfRepeatMode.allCases.map(\.rawValue) == ["snap", "cycle", "nextDisplay"])

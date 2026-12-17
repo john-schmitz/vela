@@ -7,6 +7,7 @@ public enum HotkeyPreset: String, CaseIterable, Equatable, Sendable {
     case controlOptionSpace = "control-option-space"
     case optionShiftSpace = "option-shift-space"
     case optionCommandSpace = "option-command-space"
+    case commandSpace = "command-space"
 
     public var displayName: String {
         switch self {
@@ -15,6 +16,7 @@ public enum HotkeyPreset: String, CaseIterable, Equatable, Sendable {
         case .controlOptionSpace: return "⌃⌥Space"
         case .optionShiftSpace: return "⇧⌥Space"
         case .optionCommandSpace: return "⌥⌘Space"
+        case .commandSpace: return "⌘Space"
         }
     }
 }

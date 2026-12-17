@@ -93,6 +93,8 @@ final class CarbonHotkeys {
             return (space, option | shift)
         case .optionCommandSpace:
             return (space, option | command)
+        case .commandSpace:
+            return (space, command)
         }
     }
 }

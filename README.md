@@ -245,7 +245,7 @@ Saved edits are written atomically. A shortcut that another app already owns is 
 
 Open Settings from the Vela menu bar item or with `⌘,` while Vela is active.
 
-- **General.** Choose the launch shortcut from `⌥Space`, `⌃Space`, `⌃⌥Space`, `⇧⌥Space`, and `⌥⌘Space`. Choose the half repeat mode.
+- **General.** Choose the launch shortcut from `⌥Space`, `⌃Space`, `⌃⌥Space`, `⇧⌥Space`, `⌥⌘Space`, and `⌘Space`. Choose the half repeat mode.
 - **Accessibility.** Shows whether Vela has permission. Use **Open System Settings** to reach the Accessibility pane and **Recheck** after enabling Vela.
 - **Custom Commands.** Add, edit, or delete commands. The editor validates each field as you enter it.
 - **Config.** **Reload Config** reads the file again. **Reveal Config File** shows `config.json` in Finder.
