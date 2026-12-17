@@ -68,12 +68,24 @@ enum FuzzySearch {
     }
 
     static func score(query: String, setting: SystemSettingItem) -> Int? {
+        titleAndKeywordScore(query: query, title: setting.name, keywords: setting.keywords)
+    }
+
+    static func score(query: String, action: SystemAction) -> Int? {
+        titleAndKeywordScore(query: query, title: action.title, keywords: action.keywords)
+    }
+
+    static func score(query: String, file: FileItem) -> Int? {
+        nameScore(query: query, name: file.name, weight: 100)
+    }
+
+    private static func titleAndKeywordScore(query: String, title rawTitle: String, keywords: [String]) -> Int? {
         let queryTokens = tokens(for: query)
         guard !queryTokens.isEmpty else { return nil }
         var total = 0
         for token in queryTokens {
-            var best = fieldScore(token: token, in: setting.name) * 120
-            for keyword in setting.keywords {
+            var best = fieldScore(token: token, in: rawTitle) * 120
+            for keyword in keywords {
                 best = max(best, fieldScore(token: token, in: keyword) * 60)
             }
             guard best > 0 else { return nil }
@@ -81,20 +93,16 @@ enum FuzzySearch {
         }
         let whole = wholeQuery(query)
         guard !whole.isEmpty else { return nil }
-        let name = normalize(setting.name)
-        if name == whole {
+        let title = normalize(rawTitle)
+        if title == whole {
             total += 120
-        } else if name.hasPrefix(whole) {
+        } else if title.hasPrefix(whole) {
             total += 60
         }
-        if setting.keywords.contains(where: { normalize($0) == whole }) {
+        if keywords.contains(where: { normalize($0) == whole }) {
             total += 40
         }
         return total
-    }
-
-    static func score(query: String, file: FileItem) -> Int? {
-        nameScore(query: query, name: file.name, weight: 100)
     }
 
     private static func nameScore(query: String, name: String, weight: Int) -> Int? {
@@ -327,6 +335,16 @@ enum SearchResults {
         )
     }
 
+    static func systemActionRow(for action: SystemAction) -> SearchRow {
+        SearchRow(
+            id: .systemAction(action),
+            kind: .systemAction(action),
+            title: action.title,
+            subtitle: nil,
+            categoryTitle: action.categoryTitle
+        )
+    }
+
     static func fileRow(for item: FileItem) -> SearchRow {
         SearchRow(
             id: .file(item.path),
@@ -361,10 +379,22 @@ enum SearchResults {
         )
     }
 
+    private enum CandidateKind: Int, Comparable {
+        case command
+        case application
+        case setting
+        case systemAction
+        case file
+
+        static func < (lhs: CandidateKind, rhs: CandidateKind) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+    }
+
     private struct Candidate {
         let row: SearchRow
         let score: Int
-        let priority: Int
+        let priority: CandidateKind
         let name: String?
         let identifier: String
         let order: Int
@@ -383,7 +413,7 @@ enum SearchResults {
             candidates.append(Candidate(
                 row: commandRow(for: command),
                 score: score,
-                priority: 0,
+                priority: .command,
                 name: nil,
                 identifier: "",
                 order: index
@@ -394,7 +424,7 @@ enum SearchResults {
             candidates.append(Candidate(
                 row: applicationRow(for: item),
                 score: score,
-                priority: 1,
+                priority: .application,
                 name: item.name,
                 identifier: item.id,
                 order: index
@@ -405,9 +435,20 @@ enum SearchResults {
             candidates.append(Candidate(
                 row: settingRow(for: item),
                 score: score,
-                priority: 2,
+                priority: .setting,
                 name: item.name,
                 identifier: item.id,
+                order: index
+            ))
+        }
+        for (index, action) in SystemAction.allCases.enumerated() {
+            guard let score = FuzzySearch.score(query: query, action: action) else { continue }
+            candidates.append(Candidate(
+                row: systemActionRow(for: action),
+                score: score,
+                priority: .systemAction,
+                name: nil,
+                identifier: action.rawValue,
                 order: index
             ))
         }
@@ -416,7 +457,7 @@ enum SearchResults {
             candidates.append(Candidate(
                 row: fileRow(for: item),
                 score: score,
-                priority: 3,
+                priority: .file,
                 name: item.name,
                 identifier: item.path,
                 order: index
@@ -427,7 +468,7 @@ enum SearchResults {
         var fileRows = 0
         for candidate in candidates {
             if rows.count >= maxLocalRows { break }
-            if candidate.priority == 3 {
+            if candidate.priority == .file {
                 if fileRows >= maxFileRows { continue }
                 fileRows += 1
             }

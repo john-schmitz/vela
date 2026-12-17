@@ -37,6 +37,7 @@ public enum Effect: Equatable, Sendable {
     case openApplication(ApplicationItem)
     case openSetting(SystemSettingItem)
     case openFile(FileItem)
+    case runSystemAction(SystemAction)
     case copyToClipboard(String)
     case openURL(URL)
 }
@@ -535,6 +536,10 @@ public struct VelaState: Sendable {
             case .setting(let item):
                 finishNonCommand()
                 return [.dismissLauncher(refocus: nil), .openSetting(item)]
+
+            case .systemAction(let action):
+                finishNonCommand()
+                return [.dismissLauncher(refocus: nil), .runSystemAction(action)]
 
             case .file(let item):
                 finishNonCommand()

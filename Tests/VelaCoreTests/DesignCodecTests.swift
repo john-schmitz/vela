@@ -754,6 +754,8 @@ struct DesignCodecTests {
         #expect(colorIs(commands.web.color, 0.26, 0.55, 0.98, 1))
         #expect(commands.setting.symbol == "gearshape.fill")
         #expect(colorIs(commands.setting.color, 0x11 / 255.0, 0x22 / 255.0, 0x33 / 255.0, 0x44 / 255.0))
+        #expect(commands.system.symbol == "power")
+        #expect(colorIs(commands.system.color, 0.90, 0.38, 0.32, 1))
 
         let leftHalf = try #require(commands.overrides[.leftHalf])
         #expect(leftHalf.symbol == "rectangle.lefthalf.inset.filled")
@@ -1074,6 +1076,7 @@ struct DesignCodecTests {
               "calculator": {"symbol": "function", "color": "#123456FF"},
               "web": {"symbol": "network", "color": "#234567FF"},
               "setting": {"symbol": "gear", "color": "#345678FF"},
+              "system": {"symbol": "power.circle", "color": "#456789FF"},
               "overrides": {
                 "resize-window": {"symbol": "rectangle.dashed", "color": "#010203FF"},
                 "move-window": {"symbol": "arrow.up.and.down", "color": "#020304FF"},
@@ -1111,6 +1114,8 @@ struct DesignCodecTests {
         #expect(!design.panel.shadow)
         #expect(design.onboarding.buttonShape == .rounded)
         #expect(design.results.row.textSpacing == 2)
+        #expect(design.commands.system.symbol == "power.circle")
+        #expect(colorIs(design.commands.system.color, 0x45 / 255.0, 0x67 / 255.0, 0x89 / 255.0, 1))
         #expect(design.commands.overrides.count == 8)
     }
 

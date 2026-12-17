@@ -289,6 +289,12 @@ private struct SearchRowView: View {
                 fallback: LauncherDesign.default.commands.setting,
                 size: design.icons.size
             )
+        case .systemAction:
+            CommandIcon(
+                accent: design.commands.system,
+                fallback: LauncherDesign.default.commands.system,
+                size: design.icons.size
+            )
         case .file(let item):
             FileIcon(path: item.path, size: design.icons.size)
         case .calculator:

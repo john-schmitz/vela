@@ -76,10 +76,32 @@ public struct SystemSettingItem: Equatable, Hashable, Sendable {
     }
 }
 
+public enum SystemAction: String, CaseIterable, Equatable, Hashable, Sendable {
+    case shutDown = "shut-down"
+    case restart = "restart"
+
+    public var title: String {
+        switch self {
+        case .shutDown: return "Shut Down"
+        case .restart: return "Restart"
+        }
+    }
+
+    public var keywords: [String] {
+        switch self {
+        case .shutDown: return ["shutdown", "shut down", "power off", "turn off", "power down"]
+        case .restart: return ["restart", "reboot", "restart mac", "reboot mac"]
+        }
+    }
+
+    public var categoryTitle: String { "System" }
+}
+
 public enum ResultID: Hashable, Sendable {
     case command(CommandID)
     case application(String)
     case setting(String)
+    case systemAction(SystemAction)
     case file(String)
     case calculator
     case webSearch
@@ -89,6 +111,7 @@ public enum SearchRowKind: Equatable, Sendable {
     case command(CommandID, CommandCategory)
     case application(ApplicationItem)
     case setting(SystemSettingItem)
+    case systemAction(SystemAction)
     case file(FileItem)
     case calculator(expression: String, result: String)
     case webSearch(query: String)

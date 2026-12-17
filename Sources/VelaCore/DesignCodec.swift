@@ -449,6 +449,7 @@ extension CommandStyleDesign {
             .group("calculator", \.calculator, CommandAccentDesign.schema, label: "Calculator accent"),
             .group("web", \.web, CommandAccentDesign.schema, label: "Web accent"),
             .group("setting", \.setting, CommandAccentDesign.schema, label: "Setting accent"),
+            .group("system", \.system, CommandAccentDesign.schema, label: "System accent"),
         ],
         maps: [
             .commandOverrides("overrides", \.overrides),

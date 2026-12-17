@@ -327,6 +327,8 @@ struct DesignModelTests {
         #expect(isColor(commands.web.color, 0.26, 0.55, 0.98, 1))
         #expect(commands.setting.symbol == "gearshape.fill")
         #expect(isColor(commands.setting.color, 0.48, 0.56, 0.68, 1))
+        #expect(commands.system.symbol == "power")
+        #expect(isColor(commands.system.color, 0.90, 0.38, 0.32, 1))
 
         #expect(Set(commands.overrides.keys).count == 6)
 

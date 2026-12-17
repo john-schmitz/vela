@@ -255,12 +255,15 @@ final class AppController: NSObject {
             let opened = URL(string: "x-apple.systempreferences:\(item.id)")
                 .map { NSWorkspace.shared.open($0) } ?? false
             if !opened {
-                recoverFocusAfterFailedOpen()
+                restorePreviousAppFocus()
                 hud.show(HUD(text: "Couldn't open \(item.name) in System Settings.", tone: .error, display: nil))
             }
 
         case .openFile(let item):
             openPath(item.path, failure: "Couldn't open \(item.name).")
+
+        case .runSystemAction(let action):
+            confirmSystemAction(action)
 
         case .copyToClipboard(let text):
             let pasteboard = NSPasteboard.general
@@ -269,7 +272,7 @@ final class AppController: NSObject {
 
         case .openURL(let url):
             if !NSWorkspace.shared.open(url) {
-                recoverFocusAfterFailedOpen()
+                restorePreviousAppFocus()
                 hud.show(HUD(text: "Couldn't open the web search.", tone: .error, display: nil))
             }
         }
@@ -277,12 +280,48 @@ final class AppController: NSObject {
 
     private func openPath(_ path: String, failure: String) {
         if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
-            recoverFocusAfterFailedOpen()
+            restorePreviousAppFocus()
             hud.show(HUD(text: failure, tone: .error, display: nil))
         }
     }
 
-    private func recoverFocusAfterFailedOpen() {
+    private func confirmSystemAction(_ action: SystemAction) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        switch action {
+        case .shutDown: alert.messageText = "Shut Down This Mac?"
+        case .restart: alert.messageText = "Restart This Mac?"
+        }
+        alert.informativeText = "All apps will close and any unsaved changes may be lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: action.title)
+        guard alert.runModal() == .alertSecondButtonReturn else {
+            restorePreviousAppFocus()
+            return
+        }
+        SystemActionRunner.run(action) { [weak self] outcome in
+            MainActor.assumeIsolated {
+                self?.finishSystemAction(outcome, action: action)
+            }
+        }
+    }
+
+    private func finishSystemAction(_ outcome: SystemActionRunOutcome, action: SystemAction) {
+        guard case .failed(let permissionDenied, _) = outcome else { return }
+        restorePreviousAppFocus()
+        let failure: String
+        switch action {
+        case .shutDown: failure = "Couldn't shut down this Mac."
+        case .restart: failure = "Couldn't restart this Mac."
+        }
+        let text = permissionDenied
+            ? "\(failure) Allow Vela to control System Events in System Settings › Privacy & Security › Automation."
+            : failure
+        hud.show(HUD(text: text, tone: .error, display: nil))
+    }
+
+    private func restorePreviousAppFocus() {
         if !probes.activateLastExternalApp() {
             NSApp.hide(nil)
         }

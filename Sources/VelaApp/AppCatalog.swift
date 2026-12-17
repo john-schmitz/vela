@@ -47,6 +47,13 @@ enum AppCatalog {
                 items.append(item)
             }
         }
+        let finderURL = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app", isDirectory: true)
+        var finderIsDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: finderURL.path, isDirectory: &finderIsDirectory), finderIsDirectory.boolValue,
+           let finder = applicationItem(for: finderURL),
+           seen.insert(finder.id).inserted {
+            items.append(finder)
+        }
         return items.sorted(by: ordered)
     }
 

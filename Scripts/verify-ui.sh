@@ -111,6 +111,8 @@ capture_query "calculator" "2%2B2" 0.5
 capture_query "file" "report" 1.0
 capture_query "web" "zzzz" 0.7
 capture_query "setting" "wifi" 0.8
+capture_query "finder" "finder" 0.8
+capture_query "shutdown" "shutdown" 0.8
 
 open -g -a "$PWD/$PREVIEW" "vela://bogus"
 hud=""

@@ -342,6 +342,7 @@ public struct CommandStyleDesign: Equatable, Sendable {
     )
     public internal(set) var web = CommandAccentDesign(symbol: "globe", color: .rgba(0.26, 0.55, 0.98, 1))
     public internal(set) var setting = CommandAccentDesign(symbol: "gearshape.fill", color: .rgba(0.48, 0.56, 0.68, 1))
+    public internal(set) var system = CommandAccentDesign(symbol: "power", color: .rgba(0.90, 0.38, 0.32, 1))
     public internal(set) var overrides: [CommandID: CommandAccentOverride] = [
         .resizeWindow: CommandAccentOverride(
             symbol: "arrow.up.left.and.arrow.down.right",
