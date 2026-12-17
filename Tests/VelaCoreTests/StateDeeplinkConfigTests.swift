@@ -271,10 +271,10 @@ struct StateDeeplinkConfigTests {
         let webView = try Fixture.firstPresentedView(webDriver.send(.urlOpened(Fixture.url("vela://launcher?query=zzzz"), probe: Fixture.probe())))
         let webSearch = try #require(Fixture.searchView(webView))
         #expect(webSearch.query == "zzzz")
-        #expect(webSearch.selected == .webSearch)
-        #expect(webSearch.sections.first?.rows.map(\.id) == [.webSearch])
+        #expect(webSearch.selected == .fileSearch)
+        #expect(webSearch.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
         #expect(webSearch.emptyMessage == nil)
-        #expect(webDriver.state.launcher?.mode == .search(SearchState(query: "zzzz", selected: .webSearch)))
+        #expect(webDriver.state.launcher?.mode == .search(SearchState(query: "zzzz", selected: .fileSearch)))
     }
 
     @Test func deeplinkLauncherWithDeniedProbeShowsOnboardingIgnoringQuery() throws {

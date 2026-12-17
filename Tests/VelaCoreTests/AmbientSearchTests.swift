@@ -25,7 +25,7 @@ struct AmbientSearchTests {
 
         let view = try Fixture.firstPresentedView(driver.send(.queryChanged("zapp")))
         let result = try #require(Fixture.searchView(view))
-        #expect(result.sections.first?.rows.map(\.id) == [.application(zapp.id)])
+        #expect(result.sections.first?.rows.map(\.id) == [.application(zapp.id), .fileSearch])
         #expect(result.selected == .application(zapp.id))
     }
 
@@ -34,14 +34,14 @@ struct AmbientSearchTests {
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let webView = try Fixture.firstPresentedView(driver.send(.queryChanged("zapp")))
         let web = try #require(Fixture.searchView(webView))
-        #expect(web.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(web.selected == .webSearch)
+        #expect(web.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(web.selected == .fileSearch)
 
         let zapp = Fixture.app("Zapp", id: "app-zapp")
         let effects = driver.send(.applicationsUpdated([zapp]))
         let view = try Fixture.firstPresentedView(effects)
         let search = try #require(Fixture.searchView(view))
-        #expect(search.sections.first?.rows.map(\.id) == [.application(zapp.id)])
+        #expect(search.sections.first?.rows.map(\.id) == [.application(zapp.id), .fileSearch])
         #expect(search.selected == .application(zapp.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zapp", selected: .application(zapp.id))))
         #expect(Fixture.huds(effects).isEmpty)
@@ -57,13 +57,13 @@ struct AmbientSearchTests {
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
         let initialView = try Fixture.firstPresentedView(driver.send(.queryChanged("zapp")))
         let initial = try #require(Fixture.searchView(initialView))
-        #expect(initial.sections.first?.rows.map(\.id) == [.application(beta.id)])
+        #expect(initial.sections.first?.rows.map(\.id) == [.application(beta.id), .fileSearch])
         #expect(initial.selected == .application(beta.id))
 
         let topHitEffects = driver.send(.applicationsUpdated([beta, alpha]))
         let topHitView = try Fixture.firstPresentedView(topHitEffects)
         let topHit = try #require(Fixture.searchView(topHitView))
-        #expect(topHit.sections.first?.rows.map(\.id) == [.application(alpha.id), .application(beta.id)])
+        #expect(topHit.sections.first?.rows.map(\.id) == [.application(alpha.id), .application(beta.id), .fileSearch])
         #expect(topHit.selected == .application(alpha.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zapp", selected: .application(alpha.id))))
         #expect(Fixture.huds(topHitEffects).isEmpty)
@@ -77,7 +77,8 @@ struct AmbientSearchTests {
         #expect(preserved.sections.first?.rows.map(\.id) == [
             .application(alpha.id),
             .application(beta.id),
-            .application(gamma.id)
+            .application(gamma.id),
+            .fileSearch
         ])
         #expect(preserved.selected == .application(beta.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zapp", selected: .application(beta.id))))
@@ -86,7 +87,7 @@ struct AmbientSearchTests {
         let removedEffects = driver.send(.applicationsUpdated([alpha, gamma]))
         let removedView = try Fixture.firstPresentedView(removedEffects)
         let removed = try #require(Fixture.searchView(removedView))
-        #expect(removed.sections.first?.rows.map(\.id) == [.application(alpha.id), .application(gamma.id)])
+        #expect(removed.sections.first?.rows.map(\.id) == [.application(alpha.id), .application(gamma.id), .fileSearch])
         #expect(removed.selected == .application(alpha.id))
         #expect(driver.state.launcher?.mode == .search(SearchState(query: "zapp", selected: .application(alpha.id))))
 
@@ -121,6 +122,21 @@ struct AmbientSearchTests {
         #expect(onboarding.state.launcher?.mode == .onboarding(OnboardingState()))
     }
 
+    @Test func rootSearchIgnoresFileResultsUpdatedAndNeverShowsFileRows() throws {
+        var driver = LauncherDriver()
+        let file = Fixture.fileItem("zfile.txt")
+        _ = driver.send(.hotkeyPressed(Fixture.probe()))
+        let rootView = try Fixture.firstPresentedView(driver.send(.queryChanged("zfile")))
+        let root = try #require(Fixture.searchView(rootView))
+        #expect(root.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(root.selected == .fileSearch)
+
+        #expect(driver.send(.fileResultsUpdated(query: "zfile", items: [file])).isEmpty)
+        #expect(driver.state.launcherView == rootView)
+        #expect(!root.sections.flatMap(\.rows).contains { $0.id == .file(file.path) })
+        #expect(driver.state.launcher?.mode == .search(SearchState(query: "zfile", selected: .fileSearch)))
+    }
+
     @Test func fileResultsUpdatedDropsStaleAndIdenticalResults() throws {
         var driver = LauncherDriver()
         let file = Fixture.fileItem("zfile.txt")
@@ -128,10 +144,17 @@ struct AmbientSearchTests {
         #expect(driver.send(.fileResultsUpdated(query: "zfile", items: [file])).isEmpty)
 
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
-        let initialView = try Fixture.firstPresentedView(driver.send(.queryChanged("zfile")))
-        let initial = try #require(Fixture.searchView(initialView))
-        #expect(initial.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(initial.selected == .webSearch)
+        _ = driver.send(.queryChanged("zfile"))
+        let entered = try Fixture.firstPresentedView(driver.send(.submit))
+        let loading = try #require(Fixture.searchView(entered))
+        #expect(loading.sections.isEmpty)
+        #expect(loading.emptyMessage == "Searching files…")
+        #expect(driver.state.launcher?.mode == .fileSearch(FileSearchState(
+            returnQuery: "zfile",
+            query: "zfile",
+            selected: nil,
+            results: .loading
+        )))
 
         let beforeStale = try #require(driver.state.launcherView)
         #expect(driver.send(.fileResultsUpdated(query: "zother", items: [file])).isEmpty)
@@ -143,30 +166,44 @@ struct AmbientSearchTests {
         #expect(valid.sections.first?.rows.map(\.id) == [.file(file.path)])
         #expect(valid.selected == .file(file.path))
         #expect(Fixture.huds(validEffects).isEmpty)
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "zfile", selected: .file(file.path))))
+        #expect(driver.state.launcher?.mode == .fileSearch(FileSearchState(
+            returnQuery: "zfile",
+            query: "zfile",
+            selected: .file(file.path),
+            results: .loaded([file])
+        )))
 
         #expect(driver.send(.fileResultsUpdated(query: "zfile", items: [file])).isEmpty)
 
         let otherView = try Fixture.firstPresentedView(driver.send(.queryChanged("zother")))
         let other = try #require(Fixture.searchView(otherView))
-        #expect(other.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(other.selected == .webSearch)
+        #expect(other.sections.isEmpty)
+        #expect(other.emptyMessage == "Searching files…")
+        #expect(other.selected == nil)
         #expect(driver.send(.fileResultsUpdated(query: "zfile", items: [file])).isEmpty)
 
         let backView = try Fixture.firstPresentedView(driver.send(.queryChanged("zfile")))
         let back = try #require(Fixture.searchView(backView))
-        #expect(back.sections.first?.rows.map(\.id) == [.file(file.path)])
-        #expect(back.selected == .file(file.path))
+        #expect(back.sections.isEmpty)
+        #expect(back.emptyMessage == "Searching files…")
+        #expect(back.selected == nil)
+
+        let acceptedBackView = try Fixture.firstPresentedView(driver.send(.fileResultsUpdated(query: "zfile", items: [file])))
+        let acceptedBack = try #require(Fixture.searchView(acceptedBackView))
+        #expect(acceptedBack.sections.first?.rows.map(\.id) == [.file(file.path)])
+        #expect(acceptedBack.selected == .file(file.path))
         #expect(driver.send(.fileResultsUpdated(query: "zfile", items: [file])).isEmpty)
     }
 
     @Test func fileResultsAdvanceDefaultSelectionAndPreserveExplicitSelection() throws {
         var driver = LauncherDriver()
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
-        let initialView = try Fixture.firstPresentedView(driver.send(.queryChanged("znotes")))
+        _ = driver.send(.queryChanged("znotes"))
+        let initialView = try Fixture.firstPresentedView(driver.send(.submit))
         let initial = try #require(Fixture.searchView(initialView))
-        #expect(initial.sections.first?.rows.map(\.id) == [.webSearch])
-        #expect(initial.selected == .webSearch)
+        #expect(initial.sections.isEmpty)
+        #expect(initial.emptyMessage == "Searching files…")
+        #expect(initial.selected == nil)
 
         let fileZ = Fixture.fileItem("znotes-z.txt")
         let fileA = Fixture.fileItem("znotes-a.txt")
@@ -177,7 +214,12 @@ struct AmbientSearchTests {
         let first = try #require(Fixture.searchView(firstView))
         #expect(first.sections.first?.rows.map(\.id) == [.file(fileZ.path)])
         #expect(first.selected == .file(fileZ.path))
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "znotes", selected: .file(fileZ.path))))
+        #expect(driver.state.launcher?.mode == .fileSearch(FileSearchState(
+            returnQuery: "znotes",
+            query: "znotes",
+            selected: .file(fileZ.path),
+            results: .loaded([fileZ])
+        )))
         #expect(Fixture.huds(firstEffects).isEmpty)
 
         let secondEffects = driver.send(.fileResultsUpdated(query: "znotes", items: [fileZ, fileA]))
@@ -199,7 +241,12 @@ struct AmbientSearchTests {
             .file(fileZ.path)
         ])
         #expect(third.selected == .file(fileZ.path))
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "znotes", selected: .file(fileZ.path))))
+        #expect(driver.state.launcher?.mode == .fileSearch(FileSearchState(
+            returnQuery: "znotes",
+            query: "znotes",
+            selected: .file(fileZ.path),
+            results: .loaded([fileZ, fileA, fileM])
+        )))
         #expect(Fixture.huds(thirdEffects).isEmpty)
 
         let fourthEffects = driver.send(.fileResultsUpdated(query: "znotes", items: [fileA, fileM]))
@@ -207,13 +254,17 @@ struct AmbientSearchTests {
         let fourth = try #require(Fixture.searchView(fourthView))
         #expect(fourth.sections.first?.rows.map(\.id) == [.file(fileA.path), .file(fileM.path)])
         #expect(fourth.selected == .file(fileA.path))
-        #expect(driver.state.launcher?.mode == .search(SearchState(query: "znotes", selected: .file(fileA.path))))
+        #expect(driver.state.launcher?.mode == .fileSearch(FileSearchState(
+            returnQuery: "znotes",
+            query: "znotes",
+            selected: .file(fileA.path),
+            results: .loaded([fileA, fileM])
+        )))
     }
 
-    @Test func queryChangesResetSelectionUsingMatchingAppsAndStoredFiles() throws {
+    @Test func queryChangesResetSelectionUsingMatchingAppsAndFileSearchAction() throws {
         var driver = LauncherDriver()
         let zapp = Fixture.app("Zapp", id: "app-zapp")
-        let file = Fixture.fileItem("zfile.txt")
         _ = driver.send(.applicationsUpdated([zapp]))
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
 
@@ -223,23 +274,16 @@ struct AmbientSearchTests {
 
         let zappView = try Fixture.firstPresentedView(driver.send(.queryChanged("zapp")))
         let zappSearch = try #require(Fixture.searchView(zappView))
-        #expect(zappSearch.sections.first?.rows.map(\.id) == [.application(zapp.id)])
+        #expect(zappSearch.sections.first?.rows.map(\.id) == [.application(zapp.id), .fileSearch])
         #expect(zappSearch.selected == .application(zapp.id))
 
         let resizeView = try Fixture.firstPresentedView(driver.send(.queryChanged("resize")))
         #expect(try #require(Fixture.searchView(resizeView)).selected == .command(.resizeWindow))
 
         let zfileView = try Fixture.firstPresentedView(driver.send(.queryChanged("zfile")))
-        #expect(try #require(Fixture.searchView(zfileView)).selected == .webSearch)
-
-        let withFileView = try Fixture.firstPresentedView(driver.send(.fileResultsUpdated(query: "zfile", items: [file])))
-        #expect(try #require(Fixture.searchView(withFileView)).selected == .file(file.path))
-
-        _ = driver.send(.queryChanged("zapp"))
-        let backView = try Fixture.firstPresentedView(driver.send(.queryChanged("zfile")))
-        let back = try #require(Fixture.searchView(backView))
-        #expect(back.sections.first?.rows.map(\.id) == [.file(file.path)])
-        #expect(back.selected == .file(file.path))
+        let zfile = try #require(Fixture.searchView(zfileView))
+        #expect(zfile.sections.first?.rows.map(\.id) == [.fileSearch, .webSearch])
+        #expect(zfile.selected == .fileSearch)
     }
 
     @Test func highlightAndMovementWalkUnifiedRows() throws {
@@ -249,24 +293,26 @@ struct AmbientSearchTests {
         var driver = LauncherDriver(state: Fixture.state(custom: [custom]))
         _ = driver.send(.applicationsUpdated([app]))
         _ = driver.send(.hotkeyPressed(Fixture.probe()))
-        _ = driver.send(.queryChanged("2+2"))
-        let updatedView = try Fixture.firstPresentedView(driver.send(.fileResultsUpdated(query: "2+2", items: [file])))
-        let search = try #require(Fixture.searchView(updatedView))
+        let queryView = try Fixture.firstPresentedView(driver.send(.queryChanged("2+2")))
+        #expect(driver.send(.fileResultsUpdated(query: "2+2", items: [file])).isEmpty)
+        #expect(driver.state.launcherView == queryView)
+        let search = try #require(Fixture.searchView(queryView))
         let expectedIDs: [ResultID] = [
             .calculator,
             .command(custom.id),
             .application(app.id),
-            .file(file.path)
+            .fileSearch
         ]
         #expect(search.sections.first?.rows.map(\.id) == expectedIDs)
         #expect(search.selected == .calculator)
+        #expect(!search.sections.flatMap(\.rows).contains { $0.id == .file(file.path) })
 
         let down1 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
         #expect(try #require(Fixture.searchView(down1)).selected == .command(custom.id))
         let down2 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
         #expect(try #require(Fixture.searchView(down2)).selected == .application(app.id))
         let down3 = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
-        #expect(try #require(Fixture.searchView(down3)).selected == .file(file.path))
+        #expect(try #require(Fixture.searchView(down3)).selected == .fileSearch)
         let wrapped = try Fixture.firstPresentedView(driver.send(.moveSelection(.down)))
         #expect(try #require(Fixture.searchView(wrapped)).selected == .calculator)
 
@@ -276,6 +322,9 @@ struct AmbientSearchTests {
 
         let hoveredCalc = try Fixture.firstPresentedView(driver.send(.highlight(.calculator)))
         #expect(try #require(Fixture.searchView(hoveredCalc)).selected == .calculator)
+
+        let hoveredAction = try Fixture.firstPresentedView(driver.send(.highlight(.fileSearch)))
+        #expect(try #require(Fixture.searchView(hoveredAction)).selected == .fileSearch)
 
         #expect(driver.send(.highlight(.application("missing"))).isEmpty)
         #expect(driver.send(.highlight(.file("missing"))).isEmpty)

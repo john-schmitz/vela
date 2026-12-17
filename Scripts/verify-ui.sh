@@ -42,7 +42,7 @@ trap cleanup EXIT
 
 launch_preview() {
   stop_preview
-  open -n "$PWD/$PREVIEW" --args --ui-test --config "$PWD/$OUT/preview-config.json"
+  open -n "$PWD/$PREVIEW" --args --ui-test --config "$PWD/$OUT/preview-config.json" "$@"
   for _ in $(seq 1 40); do
     pgrep -f "$PREVIEW_EXEC_PATTERN" >/dev/null 2>&1 && return 0
     sleep 0.1
@@ -84,6 +84,25 @@ capture_query() {
   echo "PASS: captured $OUT/$name.png"
 }
 
+capture_file_search() {
+  local name="$1"
+  local query="$2"
+  local delay="$3"
+  if ! launch_preview --ui-test-file "$query"; then
+    echo "FAIL: VelaPreview did not start" >&2
+    exit 1
+  fi
+  local panel=""
+  if ! panel="$(wait_for_panel)"; then
+    echo "FAIL: file search panel not found at 680x420 for '$query' (got: ${panel:-none})" >&2
+    exit 1
+  fi
+  sleep "$delay"
+  screencapture -x "$OUT/$name.png"
+  echo "PASS: file search panel present for '$query' ($panel)"
+  echo "PASS: captured $OUT/$name.png"
+}
+
 stop_preview
 rm -rf "$OUT" "$PREVIEW"
 mkdir -p "$OUT"
@@ -108,11 +127,12 @@ echo "PASS: signed preview bundle ($PREVIEW_BUNDLE_ID)"
 capture_query "search" "left" 0.5
 capture_query "app" "safari" 0.5
 capture_query "calculator" "2%2B2" 0.5
-capture_query "file" "report" 1.0
+capture_query "file-option" "report" 1.0
 capture_query "web" "zzzz" 0.7
 capture_query "setting" "wifi" 0.8
 capture_query "finder" "finder" 0.8
 capture_query "shutdown" "shutdown" 0.8
+capture_file_search "file" "report" 1.5
 
 open -g -a "$PWD/$PREVIEW" "vela://bogus"
 hud=""

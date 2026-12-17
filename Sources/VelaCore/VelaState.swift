@@ -42,11 +42,6 @@ public enum Effect: Equatable, Sendable {
     case openURL(URL)
 }
 
-private struct FileResultsCache: Equatable, Sendable {
-    let query: String
-    let items: [FileItem]
-}
-
 public struct VelaState: Sendable {
     public private(set) var config: Config
     public private(set) var catalog: CommandCatalog
@@ -63,7 +58,6 @@ public struct VelaState: Sendable {
     private var sessionPointer: CGPoint
     private var applications: [ApplicationItem]
     private var settingsPanes: [SystemSettingItem]
-    private var fileResults: FileResultsCache?
 
     public init(load: ConfigLoad = ConfigLoad(config: .default, warnings: [])) {
         config = load.config
@@ -80,7 +74,6 @@ public struct VelaState: Sendable {
         sessionPointer = .zero
         applications = []
         settingsPanes = []
-        fileResults = nil
     }
 
     public var launcherView: LauncherView? {
@@ -150,8 +143,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: initialQuery,
             applications: applications,
-            settings: settingsPanes,
-            files: files(for: initialQuery)
+            settings: settingsPanes
         )
         switch probe.frontmost {
         case .window(let target):
@@ -192,6 +184,8 @@ public struct VelaState: Sendable {
             return .onboarding(onboardingView(state))
         case .search(let state):
             return .search(searchView(state))
+        case .fileSearch(let state):
+            return .search(fileSearchView(state))
         case .argument(let state):
             guard let command = catalog[state.command], case .argument(let kind) = command.action else {
                 return .search(searchView(SearchState(query: state.returnQuery, selected: .command(state.command))))
@@ -225,13 +219,49 @@ public struct VelaState: Sendable {
             sections: sections,
             selected: selected,
             emptyMessage: emptyMessage,
+            emptyHint: "Try \"safari\", \"left\", or \"2+2\".",
+            placeholder: "Search apps, files, and commands",
             hints: ["↑↓ Navigate", "↵ Run", "esc Close"]
         )
     }
 
-    private func files(for query: String) -> [FileItem] {
-        guard let fileResults, fileResults.query == query else { return [] }
-        return fileResults.items
+    private func fileSearchView(_ state: FileSearchState) -> SearchView {
+        let trimmed = state.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows: [SearchRow]
+        let emptyMessage: String?
+        if !FileSearch.isSearchable(state.query) {
+            rows = []
+            emptyMessage = "Type at least 2 characters to search files."
+        } else if case .loading = state.results {
+            rows = []
+            emptyMessage = "Searching files…"
+        } else {
+            rows = fileRows(for: state)
+            emptyMessage = rows.isEmpty ? "No files for \"\(trimmed)\"." : nil
+        }
+        let sections = rows.isEmpty ? [] : [ResultSection(title: nil, rows: rows)]
+        let selected: ResultID?
+        if let stored = state.selected, rows.contains(where: { $0.id == stored }) {
+            selected = stored
+        } else {
+            selected = rows.first?.id
+        }
+        return SearchView(
+            query: state.query,
+            sections: sections,
+            selected: selected,
+            emptyMessage: emptyMessage,
+            emptyHint: nil,
+            placeholder: "Search files",
+            hints: ["↑↓ Navigate", "↵ Open", "esc Back"]
+        )
+    }
+
+    private func fileRows(for state: FileSearchState) -> [SearchRow] {
+        guard FileSearch.isSearchable(state.query), case .loaded(let items) = state.results else {
+            return []
+        }
+        return SearchResults.fileSearchRows(query: state.query, files: items)
     }
 
     private func sections(for query: String) -> [ResultSection] {
@@ -240,8 +270,7 @@ public struct VelaState: Sendable {
             recents: recents,
             query: query,
             applications: applications,
-            settings: settingsPanes,
-            files: files(for: query)
+            settings: settingsPanes
         )
     }
 
@@ -338,17 +367,27 @@ public struct VelaState: Sendable {
     }
 
     private mutating func handleQueryChanged(_ query: String) -> [Effect] {
-        guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        state.query = query
-        state.selected = SearchResults.firstRowID(
-            catalog: catalog,
-            recents: recents,
-            query: query,
-            applications: applications,
-            settings: settingsPanes,
-            files: files(for: query)
-        )
-        session.mode = .search(state)
+        guard var session = launcher else { return [] }
+        switch session.mode {
+        case .search(var state):
+            state.query = query
+            state.selected = SearchResults.firstRowID(
+                catalog: catalog,
+                recents: recents,
+                query: query,
+                applications: applications,
+                settings: settingsPanes
+            )
+            session.mode = .search(state)
+        case .fileSearch(var state):
+            guard query != state.query else { return [] }
+            state.query = query
+            state.selected = nil
+            state.results = FileSearch.isSearchable(query) ? .loading : .loaded([])
+            session.mode = .fileSearch(state)
+        case .onboarding, .argument:
+            return []
+        }
         launcher = session
         return [.presentLauncher(view(for: session))]
     }
@@ -358,22 +397,19 @@ public struct VelaState: Sendable {
         let previous = applications
         applications = items
         guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let cachedFiles = files(for: state.query)
         let oldRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: previous,
-            settings: settingsPanes,
-            files: cachedFiles
+            settings: settingsPanes
         )
         let newRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: settingsPanes,
-            files: cachedFiles
+            settings: settingsPanes
         )
         guard newRows != oldRows else { return [] }
         state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
@@ -387,22 +423,19 @@ public struct VelaState: Sendable {
         let previous = settingsPanes
         settingsPanes = items
         guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let cachedFiles = files(for: state.query)
         let oldRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: previous,
-            files: cachedFiles
+            settings: previous
         )
         let newRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: settingsPanes,
-            files: cachedFiles
+            settings: settingsPanes
         )
         guard newRows != oldRows else { return [] }
         state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
@@ -412,16 +445,17 @@ public struct VelaState: Sendable {
     }
 
     private mutating func handleFileResultsUpdated(query: String, items: [FileItem]) -> [Effect] {
-        guard var session = launcher, case .search(var state) = session.mode, state.query == query else {
+        guard var session = launcher,
+              case .fileSearch(var state) = session.mode,
+              state.query == query,
+              state.results != .loaded(items) else {
             return []
         }
-        let cache = FileResultsCache(query: query, items: items)
-        guard fileResults != cache else { return [] }
-        let oldRows = rows(for: state.query)
-        fileResults = cache
-        let newRows = rows(for: state.query)
+        let oldRows = fileRows(for: state)
+        state.results = .loaded(items)
+        let newRows = fileRows(for: state)
         state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
-        session.mode = .search(state)
+        session.mode = .fileSearch(state)
         launcher = session
         return [.presentLauncher(view(for: session))]
     }
@@ -449,20 +483,48 @@ public struct VelaState: Sendable {
     }
 
     private mutating func handleHighlight(_ id: ResultID) -> [Effect] {
-        guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let rows = rows(for: state.query)
-        guard rows.contains(where: { $0.id == id }) else { return [] }
-        state.selected = id
-        session.mode = .search(state)
+        guard var session = launcher else { return [] }
+        switch session.mode {
+        case .search(var state):
+            let rows = rows(for: state.query)
+            guard rows.contains(where: { $0.id == id }) else { return [] }
+            state.selected = id
+            session.mode = .search(state)
+        case .fileSearch(var state):
+            let rows = fileRows(for: state)
+            guard rows.contains(where: { $0.id == id }) else { return [] }
+            state.selected = id
+            session.mode = .fileSearch(state)
+        case .onboarding, .argument:
+            return []
+        }
         launcher = session
         return [.presentLauncher(view(for: session))]
     }
 
     private mutating func handleMoveSelection(_ move: SelectionMove) -> [Effect] {
-        guard var session = launcher, case .search(var state) = session.mode else { return [] }
-        let rows = rows(for: state.query)
-        guard !rows.isEmpty else { return [] }
-        let currentIndex = state.selected.flatMap { id in rows.firstIndex(where: { $0.id == id }) } ?? 0
+        guard var session = launcher else { return [] }
+        switch session.mode {
+        case .search(var state):
+            let rows = rows(for: state.query)
+            guard let next = Self.movedSelection(move, current: state.selected, rows: rows) else { return [] }
+            state.selected = next
+            session.mode = .search(state)
+        case .fileSearch(var state):
+            let rows = fileRows(for: state)
+            guard let next = Self.movedSelection(move, current: state.selected, rows: rows) else { return [] }
+            state.selected = next
+            session.mode = .fileSearch(state)
+        case .onboarding, .argument:
+            return []
+        }
+        launcher = session
+        return [.presentLauncher(view(for: session))]
+    }
+
+    private static func movedSelection(_ move: SelectionMove, current: ResultID?, rows: [SearchRow]) -> ResultID? {
+        guard !rows.isEmpty else { return nil }
+        let currentIndex = current.flatMap { id in rows.firstIndex(where: { $0.id == id }) } ?? 0
         let count = rows.count
         let nextIndex: Int
         switch move {
@@ -471,10 +533,7 @@ public struct VelaState: Sendable {
         case .up:
             nextIndex = (currentIndex - 1 + count) % count
         }
-        state.selected = rows[nextIndex].id
-        session.mode = .search(state)
-        launcher = session
-        return [.presentLauncher(view(for: session))]
+        return rows[nextIndex].id
     }
 
     private mutating func handleSubmit(now: ContinuousClock.Instant) -> [Effect] {
@@ -545,6 +604,18 @@ public struct VelaState: Sendable {
                 finishNonCommand()
                 return [.dismissLauncher(refocus: nil), .openFile(item)]
 
+            case .fileSearch(let query):
+                let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                var updated = session
+                updated.mode = .fileSearch(FileSearchState(
+                    returnQuery: state.query,
+                    query: trimmed,
+                    selected: nil,
+                    results: .loading
+                ))
+                launcher = updated
+                return [.presentLauncher(view(for: updated))]
+
             case .calculator(_, let result):
                 finishNonCommand()
                 return [
@@ -563,6 +634,19 @@ public struct VelaState: Sendable {
                 }
                 return [.dismissLauncher(refocus: nil), .openURL(url)]
             }
+
+        case .fileSearch(let state):
+            let rows = fileRows(for: state)
+            let selected: ResultID?
+            if let stored = state.selected, rows.contains(where: { $0.id == stored }) {
+                selected = stored
+            } else {
+                selected = rows.first?.id
+            }
+            guard let selected, let row = rows.first(where: { $0.id == selected }),
+                  case .file(let item) = row.kind else { return [] }
+            finishNonCommand()
+            return [.dismissLauncher(refocus: nil), .openFile(item)]
 
         case .argument(let state):
             guard let command = catalog[state.command], case .argument(let kind) = command.action else {
@@ -594,6 +678,10 @@ public struct VelaState: Sendable {
         case .onboarding, .search:
             launcher = nil
             return [.dismissLauncher(refocus: session.previousApp)]
+        case .fileSearch(let state):
+            session.mode = .search(SearchState(query: state.returnQuery, selected: .fileSearch))
+            launcher = session
+            return [.presentLauncher(view(for: session))]
         case .argument(let state):
             session.mode = .search(SearchState(query: state.returnQuery, selected: .command(state.command)))
             launcher = session
@@ -611,7 +699,7 @@ public struct VelaState: Sendable {
         switch session.mode {
         case .onboarding:
             return []
-        case .search, .argument:
+        case .search, .fileSearch, .argument:
             launcher = nil
             return [.dismissLauncher(refocus: nil)]
         }
