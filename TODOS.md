@@ -63,3 +63,19 @@
 - [x] 6. Commit small, ordered, verified units. (Checkpoint chain on branch `design/config-iteration` in `/Users/john/Documents/vela-design-iteration`: `1246349` synthesis docs, `51bc170` core model, `cdfbe14` app/lab, `8d595f1` docs/exploration, plus review-fix follow-up. Never master/main.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: both architecture candidates converged; cross-judge scored B 27/30 vs A 25/30 and lead grafted review fixes; no unresolved design disagreement.)
 - [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
+
+## System actions round (Finder, Shut Down, Restart)
+
+- [x] Read the Principles section in full. (First item; read as skill content for this round.)
+- [x] 1. `how` over the affected subsystem. (Lead traced AppCatalog, FuzzySearch/SearchResults, ambient row kinds, VelaState submit/effects, AppController effects, LauncherPanelView icons, command accent design tokens, and verify-ui.sh. Finder lives at /System/Library/CoreServices/Finder.app outside the scanned app roots.)
+- [x] 2. `architect` for parallel design exploration. `architect skipped: extends the existing ambient-row and effect model (ApplicationItem/SystemSettingItem precedent); no new architectural fork.` Contract recorded in design/SYSTEM_ACTIONS.md.
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Freeze SystemAction enum, search scoring/ranking, row kind, and runSystemAction effect in VelaCore with tests.
+  - [x] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then app shell (`Sources/VelaApp`, `Resources`, `Scripts/verify-ui.sh`); lead owns README, design docs, TODOS, final verification, commit, and install.
+  - [x] **Shared mutable state.** Lead owns docs, TODOS, git index, and `/Applications/Vela.app`; delegate owns code and tests only and does not commit. Core then app are sequential because the shell compiles against the core API.
+  - [x] **Smallest safe decomposition.** One implementation owner for the small coupled core and shell change; lead reviews the diff and verifies separately.
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (One owner implemented the 11-point contract in core, shell, plist, smoke script, and 8 new tests. Lead review applied comment-sicko findings: replaced magic tie-priority numbers and file-cap check with typed `CandidateKind`, and renamed `recoverFocusAfterFailedOpen` to `restorePreviousAppFocus` for its new cancel and failure callers.)
+- [x] 5. Verify on the matching surface. (262 tests pass; debug build and release bundle build clean aside from the documented toolchain link notes; `make smoke` passed all states at 680×420 including Finder and Shut Down screenshots inspected; plist lint, `bash -n`, and `osacompile` syntax checks for both power scripts passed. Destructive checks not run and flagged for manual confirmation: opening Finder from the row, the power confirmation alert cancel path, Automation permission prompt, and real shut down or restart.)
+- [x] 6. Commit small, ordered, verified units. (Feature commit `aae129f` includes core, shell, tests, plist, and smoke script; docs commit follows.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: extends the ambient-row model with one enum and one effect; no reviewer disagreement.)
+- [x] 8. Run Opening a PR. (skip: local-only repo, no remote)
