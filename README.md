@@ -202,6 +202,7 @@ Vela creates this file with defaults on first launch. You can edit it in Vela's 
 {
   "hotkey": "option-space",
   "halfRepeat": "snap",
+  "disabledCommands": ["first-third", "top-left-sixth"],
   "customCommands": [
     {
       "id": "coding",
@@ -246,6 +247,20 @@ Limits and validation:
 - If `config.json` has warnings when you save from Settings, Vela copies the untouched file to `config.json.bak` before rewriting it. Settings shows an orange notice so you can recover skipped entries from the backup.
 
 Saved edits are written atomically. A shortcut that another app already owns is rejected before anything changes. If the configured shortcut failed to register at startup, unrelated edits and reloads still apply and Settings keeps showing that the shortcut is not active.
+
+## Disabling commands
+
+Add command IDs to `disabledCommands` in `config.json` to hide commands you don't use from the launcher:
+
+```json
+{
+  "disabledCommands": ["first-third", "top-left-sixth", "notes-corner"]
+}
+```
+
+Use any built-in ID from the [Commands](#commands) tables or the ID of a custom command. Disabled commands are removed from the launcher's default list, search results, and Recent section, and categories with no remaining commands are omitted. They still work through `vela://` links and custom scripts.
+
+Every entry must be a valid command ID that matches a built-in or loaded custom command. Invalid, duplicate, or unknown entries are skipped. An invalid or unknown entry produces a config warning in Settings pointing to its array index, such as `disabledCommands[1]`; duplicate entries are ignored silently. If you rename a custom command in Settings, its disabled state follows it. Deleting a custom command also removes it from `disabledCommands`.
 
 ## Settings
 

@@ -205,12 +205,15 @@ enum FuzzySearch {
 
 extension CommandCatalog {
     /// Non-empty queries return matches sorted by score descending with ties in catalog order.
-    /// Blank queries return every command in catalog order.
-    public func ranked(matching query: String) -> [CommandID] {
+    /// Blank queries return every enabled command in catalog order.
+    public func ranked(matching query: String, disabledCommands: Set<CommandID> = []) -> [CommandID] {
+        let available = disabledCommands.isEmpty
+            ? commands
+            : commands.filter { !disabledCommands.contains($0.id) }
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return commands.map(\.id)
+            return available.map(\.id)
         }
-        let scored: [(index: Int, id: CommandID, score: Int)] = commands.enumerated().compactMap { index, command in
+        let scored: [(index: Int, id: CommandID, score: Int)] = available.enumerated().compactMap { index, command in
             guard let score = FuzzySearch.score(query: query, command: command) else { return nil }
             return (index, command.id, score)
         }
@@ -233,18 +236,20 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
-        settings: [SystemSettingItem] = []
+        settings: [SystemSettingItem] = [],
+        disabledCommands: Set<CommandID> = []
     ) -> [ResultSection] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            return defaultSections(catalog: catalog, recents: recents)
+            return defaultSections(catalog: catalog, recents: recents, disabledCommands: disabledCommands)
         }
         let calculation = Calculator.evaluate(query)
         let local = localRows(
             catalog: catalog,
             query: query,
             applications: applications,
-            settings: settings
+            settings: settings,
+            disabledCommands: disabledCommands
         )
         var rows: [SearchRow] = []
         if let calculation {
@@ -261,11 +266,16 @@ enum SearchResults {
         return [ResultSection(title: nil, rows: rows)]
     }
 
-    static func defaultSections(catalog: CommandCatalog, recents: [CommandID]) -> [ResultSection] {
+    static func defaultSections(
+        catalog: CommandCatalog,
+        recents: [CommandID],
+        disabledCommands: Set<CommandID> = []
+    ) -> [ResultSection] {
         var used = Set<CommandID>()
         var recentRows: [SearchRow] = []
         for id in recents {
-            guard recentRows.count < 5, !used.contains(id), let command = catalog[id] else { continue }
+            guard recentRows.count < 5, !used.contains(id), !disabledCommands.contains(id),
+                  let command = catalog[id] else { continue }
             used.insert(id)
             recentRows.append(commandRow(for: command))
         }
@@ -275,7 +285,7 @@ enum SearchResults {
         }
         for category in CommandCategory.allCases {
             let rows = catalog.commands
-                .filter { $0.category == category && !used.contains($0.id) }
+                .filter { $0.category == category && !used.contains($0.id) && !disabledCommands.contains($0.id) }
                 .map(commandRow(for:))
             if !rows.isEmpty {
                 sections.append(ResultSection(title: category.title, rows: rows))
@@ -289,14 +299,16 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
-        settings: [SystemSettingItem] = []
+        settings: [SystemSettingItem] = [],
+        disabledCommands: Set<CommandID> = []
     ) -> [SearchRow] {
         sections(
             catalog: catalog,
             recents: recents,
             query: query,
             applications: applications,
-            settings: settings
+            settings: settings,
+            disabledCommands: disabledCommands
         ).flatMap(\.rows)
     }
 
@@ -305,14 +317,16 @@ enum SearchResults {
         recents: [CommandID],
         query: String,
         applications: [ApplicationItem] = [],
-        settings: [SystemSettingItem] = []
+        settings: [SystemSettingItem] = [],
+        disabledCommands: Set<CommandID> = []
     ) -> ResultID? {
         sections(
             catalog: catalog,
             recents: recents,
             query: query,
             applications: applications,
-            settings: settings
+            settings: settings,
+            disabledCommands: disabledCommands
         ).first?.rows.first?.id
     }
 
@@ -446,11 +460,13 @@ enum SearchResults {
         catalog: CommandCatalog,
         query: String,
         applications: [ApplicationItem],
-        settings: [SystemSettingItem]
+        settings: [SystemSettingItem],
+        disabledCommands: Set<CommandID>
     ) -> [SearchRow] {
         var candidates: [Candidate] = []
         for (index, command) in catalog.commands.enumerated() {
-            guard let score = FuzzySearch.score(query: query, command: command) else { continue }
+            guard !disabledCommands.contains(command.id),
+                  let score = FuzzySearch.score(query: query, command: command) else { continue }
             candidates.append(Candidate(
                 row: commandRow(for: command),
                 score: score,

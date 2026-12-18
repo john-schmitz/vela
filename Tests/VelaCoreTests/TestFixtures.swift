@@ -134,11 +134,17 @@ enum Fixture {
     static func state(
         hotkey: HalfRepeatMode = .snap,
         custom: [CustomCommand] = [],
+        disabled: Set<CommandID> = [],
         warnings: [ConfigWarning] = []
     ) -> VelaState {
         VelaState(
             load: ConfigLoad(
-                config: Config(hotkey: .optionSpace, halfRepeat: hotkey, customCommands: custom),
+                config: Config(
+                    hotkey: .optionSpace,
+                    halfRepeat: hotkey,
+                    customCommands: custom,
+                    disabledCommands: disabled
+                ),
                 warnings: warnings
             )
         )

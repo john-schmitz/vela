@@ -49,6 +49,7 @@ public struct Config: Equatable, Sendable {
     public var hotkey: HotkeyPreset
     public var halfRepeat: HalfRepeatMode
     public var customCommands: [CustomCommand]
+    public var disabledCommands: Set<CommandID>
     private var designStorage: DesignStorage
 
     public var design: LauncherDesign {
@@ -68,11 +69,13 @@ public struct Config: Equatable, Sendable {
         hotkey: HotkeyPreset = .optionSpace,
         halfRepeat: HalfRepeatMode = .snap,
         customCommands: [CustomCommand] = [],
+        disabledCommands: Set<CommandID> = [],
         design: LauncherDesign = .default
     ) {
         self.hotkey = hotkey
         self.halfRepeat = halfRepeat
         self.customCommands = customCommands
+        self.disabledCommands = disabledCommands
         self.designStorage = DesignStorage(design)
     }
 
@@ -80,6 +83,7 @@ public struct Config: Equatable, Sendable {
         lhs.hotkey == rhs.hotkey
             && lhs.halfRepeat == rhs.halfRepeat
             && lhs.customCommands == rhs.customCommands
+            && lhs.disabledCommands == rhs.disabledCommands
             && lhs.design == rhs.design
     }
 }
@@ -378,6 +382,46 @@ public enum ConfigCodec {
             }
         }
 
+        var disabledCommands = Set<CommandID>()
+        if let rawDisabled = root["disabledCommands"] {
+            if let entries = rawDisabled as? [Any] {
+                let customIDs = Set(customCommands.map(\.id))
+                for (index, entry) in entries.enumerated() {
+                    let path = "disabledCommands[\(index)]"
+                    guard let string = entry as? String else {
+                        warnings.append(
+                            ConfigWarning(path: path, message: "Disabled command ID must be a string.")
+                        )
+                        continue
+                    }
+                    let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let id = CommandID(trimmed) else {
+                        warnings.append(
+                            ConfigWarning(
+                                path: path,
+                                message: "ID must be lowercase letters, digits, and single hyphens, up to 48 characters."
+                            )
+                        )
+                        continue
+                    }
+                    guard BuiltinCommands.ids.contains(id) || customIDs.contains(id) else {
+                        warnings.append(
+                            ConfigWarning(
+                                path: path,
+                                message: "Unknown command '\(id.rawValue)' was ignored."
+                            )
+                        )
+                        continue
+                    }
+                    disabledCommands.insert(id)
+                }
+            } else {
+                warnings.append(
+                    ConfigWarning(path: "disabledCommands", message: "Disabled commands must be an array.")
+                )
+            }
+        }
+
         var design = LauncherDesign.default
         if let rawDesign = root["design"] {
             let designRaw: Any
@@ -391,7 +435,7 @@ public enum ConfigCodec {
             design = LauncherDesignSchema.decode(designRaw, path: "design", into: &warnings)
         }
 
-        let knownTopLevel: Set<String> = ["hotkey", "halfRepeat", "customCommands", "design"]
+        let knownTopLevel: Set<String> = ["hotkey", "halfRepeat", "customCommands", "disabledCommands", "design"]
         for key in root.keys.filter({ !knownTopLevel.contains($0) }).sorted() {
             warnings.append(ConfigWarning(path: key, message: "Unknown setting '\(key)' was ignored."))
         }
@@ -400,6 +444,7 @@ public enum ConfigCodec {
             hotkey: hotkey,
             halfRepeat: halfRepeat,
             customCommands: customCommands,
+            disabledCommands: disabledCommands,
             design: design
         )
         return ConfigDecodeResult(config: config, warnings: warnings)
@@ -565,12 +610,14 @@ public enum ConfigCodec {
         let hotkey: String
         let halfRepeat: String
         let customCommands: [EncodedCommand]
+        let disabledCommands: [String]
         let design: JSONValue?
 
         init(_ config: Config) {
             hotkey = config.hotkey.rawValue
             halfRepeat = config.halfRepeat.rawValue
             customCommands = config.customCommands.map(EncodedCommand.init)
+            disabledCommands = config.disabledCommands.map(\.rawValue).sorted()
             design = LauncherDesignSchema.encodeOverrides(config.design, relativeTo: .default)
         }
     }
@@ -663,6 +710,9 @@ public enum ConfigEditing {
                 var updated = config
                 if let replacing, let index = updated.customCommands.firstIndex(where: { $0.id == replacing }) {
                     updated.customCommands[index] = normalized
+                    if replacing != normalized.id, updated.disabledCommands.remove(replacing) != nil {
+                        updated.disabledCommands.insert(normalized.id)
+                    }
                 } else {
                     updated.customCommands.append(normalized)
                 }
@@ -670,7 +720,11 @@ public enum ConfigEditing {
             }
         case .deleteCustomCommand(let id):
             var updated = config
+            let removedCustom = updated.customCommands.contains { $0.id == id }
             updated.customCommands.removeAll { $0.id == id }
+            if removedCustom {
+                updated.disabledCommands.remove(id)
+            }
             return .success(updated)
         }
     }

@@ -143,7 +143,8 @@ public struct VelaState: Sendable {
             recents: recents,
             query: initialQuery,
             applications: applications,
-            settings: settingsPanes
+            settings: settingsPanes,
+            disabledCommands: config.disabledCommands
         )
         switch probe.frontmost {
         case .window(let target):
@@ -270,7 +271,8 @@ public struct VelaState: Sendable {
             recents: recents,
             query: query,
             applications: applications,
-            settings: settingsPanes
+            settings: settingsPanes,
+            disabledCommands: config.disabledCommands
         )
     }
 
@@ -376,7 +378,8 @@ public struct VelaState: Sendable {
                 recents: recents,
                 query: query,
                 applications: applications,
-                settings: settingsPanes
+                settings: settingsPanes,
+                disabledCommands: config.disabledCommands
             )
             session.mode = .search(state)
         case .fileSearch(var state):
@@ -402,14 +405,16 @@ public struct VelaState: Sendable {
             recents: recents,
             query: state.query,
             applications: previous,
-            settings: settingsPanes
+            settings: settingsPanes,
+            disabledCommands: config.disabledCommands
         )
         let newRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: settingsPanes
+            settings: settingsPanes,
+            disabledCommands: config.disabledCommands
         )
         guard newRows != oldRows else { return [] }
         state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
@@ -428,14 +433,16 @@ public struct VelaState: Sendable {
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: previous
+            settings: previous,
+            disabledCommands: config.disabledCommands
         )
         let newRows = SearchResults.flatRows(
             catalog: catalog,
             recents: recents,
             query: state.query,
             applications: applications,
-            settings: settingsPanes
+            settings: settingsPanes,
+            disabledCommands: config.disabledCommands
         )
         guard newRows != oldRows else { return [] }
         state.selected = Self.updatedSelection(current: state.selected, oldRows: oldRows, newRows: newRows)
@@ -763,7 +770,9 @@ public struct VelaState: Sendable {
 
     private func normalizedSession(_ session: LauncherSession) -> LauncherSession {
         guard case .argument(let state) = session.mode else { return session }
-        guard let command = catalog[state.command], case .argument = command.action else {
+        guard !config.disabledCommands.contains(state.command),
+              let command = catalog[state.command],
+              case .argument = command.action else {
             var updated = session
             updated.mode = .search(SearchState(query: state.returnQuery, selected: .command(state.command)))
             return updated
