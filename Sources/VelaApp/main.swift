@@ -1,4 +1,9 @@
 import AppKit
+import Darwin
+
+if let status = LoginItemCommand.runIfRequested() {
+    exit(status)
+}
 
 MainActor.assumeIsolated {
     let application = NSApplication.shared

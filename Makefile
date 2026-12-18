@@ -8,7 +8,7 @@ help:
 	@echo "  make build      Build the package in debug configuration"
 	@echo "  make test       Run the VelaCore Swift Testing suite"
 	@echo "  make app        Build release Vela.app into dist/, lint, and ad-hoc sign it"
-	@echo "  make install    Build Vela.app and copy it to /Applications/Vela.app"
+	@echo "  make install    Build Vela.app, copy it to /Applications/Vela.app, and add it as a login item"
 	@echo "  make run        Build Vela.app and open it"
 	@echo "  make smoke      Build, launch in preview mode, probe panel and HUD windows, capture screenshots"
 	@echo "  make design-lab Render named design variants to dist/design/ (VARIANTS=path overrides sample)"
@@ -26,6 +26,7 @@ app:
 install: app
 	rm -rf /Applications/Vela.app
 	ditto dist/Vela.app /Applications/Vela.app
+	@"/Applications/Vela.app/Contents/MacOS/Vela" --register-login-item
 	@echo "Installed /Applications/Vela.app. Quit and reopen Vela from the menu bar to use this build."
 
 run: app
