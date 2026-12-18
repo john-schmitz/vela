@@ -95,3 +95,19 @@
 - [x] 6. Commit small, ordered, verified units. (Feature commit `493337f` includes core, shell, tests, smoke script, and the system-actions test integration; docs commit follows on `feature/lazy-file-search`.)
 - [x] 7. If the design is contested, `interrogate` before shipping. (Not contested: lazy file-search mode extends the existing reducer/mode/effect model with one action row and one mode; lead diff review and preview smoke completed with no blocking findings.)
 - [ ] 8. Run Opening a PR. (Pending.)
+
+## Lock system action
+
+- [x] Read the Principles section in full. (First item; loaded as skill content for this round.)
+- [x] 1. `how` over the affected subsystem. (Lead traced `SystemAction`, `FuzzySearch`/`SearchResults`, `VelaState` submit effects, `AppController` system-action confirmation/runner, `LauncherPanelView` command icons, `CommandStyleDesign`, `verify-ui.sh`, and `SettingsCatalog` Lock Screen pane.)
+- [x] 2. `architect` for parallel design exploration. `architect skipped: extends the existing SystemAction row and runSystemAction effect with one enum case and metadata; no new subsystem boundary.`
+- [x] 3. Throughput checkpoint:
+  - [x] **Blocking first steps.** Freeze the `SystemAction` metadata, search behavior, icon accent helper, and immediate-lock execution contract in `VelaCore` with tests before shell wiring.
+  - [x] **Independent workstreams.** Core (`Sources/VelaCore`, `Tests/VelaCoreTests`) then shell (`Sources/VelaApp`, `Resources`, `Scripts/verify-ui.sh`) owned by one sequential owner; lead owns docs (`README.md`, `TODOS.md`), review, verification, and commits.
+  - [x] **Shared mutable state.** Isolated worktree `/Users/john/Documents/vela-lock-action` on `feature/lock-action`; lead owns git index, docs, and verification, delegate owns source, tests, plist, and smoke script only and never commits.
+  - [x] **Smallest safe decomposition.** One code owner moves core first, then shell against the frozen VelaCore API; parallel split would race on the shared API and build directory.
+- [x] 4. Delegate code-writing to a subagent with specific scope, data shape, organizing structure, and success criteria; review its diff. (One owner implemented `SystemAction.lock`, accent helper, immediate-lock runner path, plist, smoke capture, README, and tests. Lead review accepted the Comment Sicko naming finding by extracting `lockScreenShortcutScript`, then re-ran checks.)
+- [x] 5. Verify on the matching surface. (287 tests pass; `make smoke` passed all states at 680×420 and `dist/verify/lock.png` shows the Lock `System` row with a lock icon above the separate Lock Screen `Setting` row; plist lint, `bash -n`, and `osacompile` syntax check passed. Real lock execution and the Automation prompt were not triggered because locking would interrupt the session; manual Return on Lock remains the live check.)
+- [x] 6. Commit small, ordered, verified units. (Feature commit `ef2f1df` includes core, shell, tests, plist, and smoke script; docs commit follows.)
+- [x] 7. If the design is contested, `interrogate` before shipping. (Not contested; extends the ambient-row model with one enum case plus action metadata and immediate execution for non-confirming actions. Lead review and Comment Sicko audit completed; no unresolved disagreement.)
+- [ ] 8. Run Opening a PR. (Pending.)
