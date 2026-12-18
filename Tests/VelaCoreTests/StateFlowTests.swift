@@ -565,6 +565,42 @@ struct StateFlowTests {
         #expect(driver.state.history.frames(for: Fixture.windowKey) == [original])
     }
 
+    @Test func failedCommandValidationClearsRepeatSequence() {
+        var driver = LauncherDriver(state: Fixture.state(hotkey: .cycle))
+        _ = driver.invokeLauncher(query: "left", target: Fixture.target())
+        #expect(driver.state.repeatState?.step == 0)
+
+        let badArgument = driver.invokeDeeplink(
+            "vela://run?command=resize-window&arg=0x5",
+            probe: Fixture.probe()
+        )
+        #expect(badArgument.effects == [.showHUD(HUD(
+            text: "Width and height must be positive whole numbers.",
+            tone: .error,
+            display: DisplayID(1)
+        ))])
+        #expect(driver.state.repeatState == nil)
+
+        _ = driver.invokeLauncher(query: "left", target: Fixture.target())
+        #expect(driver.state.repeatState?.step == 0)
+
+        let noWindow = FocusProbe(
+            accessibility: .granted,
+            frontmost: .noWindow(pid: 777),
+            displays: Fixture.layout,
+            pointer: CGPoint(x: 700, y: 500),
+            previousApp: 777
+        )
+        _ = driver.send(.hotkeyPressed(noWindow))
+        _ = driver.send(.queryChanged("resize"))
+        let submit = driver.send(.submit)
+        #expect(submit == [
+            .dismissLauncher(refocus: 777),
+            .showHUD(HUD(text: "No focused window.", tone: .error, display: DisplayID(1)))
+        ])
+        #expect(driver.state.repeatState == nil)
+    }
+
     @Test func operationIDsIncrementAcrossRunsEvenAfterFailure() {
         var driver = LauncherDriver()
         var result = driver.invokeLauncher(query: "left", target: Fixture.target(), outcome: .failed("Nope"))
