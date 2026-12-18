@@ -2,7 +2,7 @@
 
 Vela is a menu-bar window manager and Spotlight-style launcher for macOS. Press one shortcut, type a window command such as `left half`, an app or file name, or `2+2`, then press Return. Window commands move the focused window. Apps launch. Home files open. Calculations copy their result. It replaces Raycast's window management and basic Spotlight search without an account or extensions.
 
-Vela is a local build. The build output is `dist/Vela.app`, and `make install` copies it to `/Applications/Vela.app`.
+Vela is a local build. The build output is `dist/Vela.app`, and `make install` copies it to `/Applications/Vela.app` and adds it as a login item.
 
 ## Requirements
 
@@ -12,10 +12,12 @@ Vela is a local build. The build output is `dist/Vela.app`, and `make install` c
 
 ## Install and grant access
 
-1. Run `make install` to build Vela and copy it to `/Applications/Vela.app`. To try it without installing, run `make app` and open `dist/Vela.app`.
+1. Run `make install` to build Vela, copy it to `/Applications/Vela.app`, and add it as a login item so it opens at login. To try it without installing, run `make app` and open `dist/Vela.app`.
 2. Open `/Applications/Vela.app`. Vela appears as a rectangle icon in the menu bar and has no Dock icon.
 3. On first launch, Vela opens its setup panel. Click **Open System Settings**, enable **Vela** under **Privacy & Security > Accessibility**, then click **Recheck** in Vela's panel.
 4. Press `⌥Space` (Option+Space) to open the launcher.
+
+To stop Vela from opening at login, turn it off under **System Settings > General > Login Items & Extensions**.
 
 When the setup panel says accessibility is on, it closes and returns focus to your previous app. Press the shortcut once more to open the launcher. Vela cannot capture the window you were using while its own setup panel is active.
 
@@ -423,7 +425,7 @@ These Spotlight features are also out of scope:
 make test       # run the VelaCore Swift Testing suite
 make build      # debug build of the package
 make app        # release build, Vela.app assembly, ad-hoc codesign into dist/
-make install    # build and copy Vela.app to /Applications
+make install    # build Vela.app, copy it to /Applications, and add it as a login item
 make run        # build and open dist/Vela.app
 make smoke      # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
 make design-lab # render design/design-variants.json to PNGs and a contact sheet in dist/design/
