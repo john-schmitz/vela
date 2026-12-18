@@ -79,11 +79,13 @@ public struct SystemSettingItem: Equatable, Hashable, Sendable {
 public enum SystemAction: String, CaseIterable, Equatable, Hashable, Sendable {
     case shutDown = "shut-down"
     case restart = "restart"
+    case lock = "lock"
 
     public var title: String {
         switch self {
         case .shutDown: return "Shut Down"
         case .restart: return "Restart"
+        case .lock: return "Lock"
         }
     }
 
@@ -91,10 +93,25 @@ public enum SystemAction: String, CaseIterable, Equatable, Hashable, Sendable {
         switch self {
         case .shutDown: return ["shutdown", "shut down", "power off", "turn off", "power down"]
         case .restart: return ["restart", "reboot", "restart mac", "reboot mac"]
+        case .lock: return ["lock", "lock mac", "lock computer"]
         }
     }
 
     public var categoryTitle: String { "System" }
+
+    public var symbolOverride: String? {
+        switch self {
+        case .lock: return "lock.fill"
+        case .shutDown, .restart: return nil
+        }
+    }
+
+    public var requiresConfirmation: Bool {
+        switch self {
+        case .lock: return false
+        case .shutDown, .restart: return true
+        }
+    }
 }
 
 public enum ResultID: Hashable, Sendable {

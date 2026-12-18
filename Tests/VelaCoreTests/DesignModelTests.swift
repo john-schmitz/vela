@@ -338,6 +338,30 @@ struct DesignModelTests {
         #expect(isColor(custom.color, 0.96, 0.76, 0.30, 1))
     }
 
+    @Test func systemActionAccentPreservesConfiguredStyleAndUsesLockSymbol() throws {
+        let design = try decodeDesign(
+            #"{"design":{"commands":{"system":{"symbol":"power.circle","color":[0.25,0.5,0.75,1]}}}}"#
+        )
+
+        let lock = design.commands.accent(for: .lock)
+        #expect(lock.symbol == "lock.fill")
+        #expect(isColor(lock.color, 0.25, 0.5, 0.75, 1))
+
+        for action in [SystemAction.shutDown, .restart] {
+            let accent = design.commands.accent(for: action)
+            #expect(accent.symbol == "power.circle")
+            #expect(isColor(accent.color, 0.25, 0.5, 0.75, 1))
+        }
+
+        let defaults = LauncherDesign.default.commands
+        #expect(defaults.accent(for: .lock).symbol == "lock.fill")
+        #expect(defaults.accent(for: .lock).color == defaults.system.color)
+        #expect(defaults.accent(for: .shutDown).symbol == defaults.system.symbol)
+        #expect(defaults.accent(for: .shutDown).color == defaults.system.color)
+        #expect(defaults.accent(for: .restart).symbol == defaults.system.symbol)
+        #expect(defaults.accent(for: .restart).color == defaults.system.color)
+    }
+
     @Test func defaultOverrideSetMatchesExpectedIDs() {
         let overrides = LauncherDesign.default.commands.overrides
         #expect(Set(overrides.keys) == [

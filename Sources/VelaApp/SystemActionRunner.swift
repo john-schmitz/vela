@@ -9,6 +9,7 @@ enum SystemActionRunOutcome: Equatable, Sendable {
 enum SystemActionRunner {
     private static let executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
     private static let queue = DispatchQueue(label: "dev.john.vela.system-action", qos: .userInitiated)
+    private static let lockScreenShortcutScript = "tell application \"System Events\" to key code 12 using {control down, command down}"
 
     static func run(_ action: SystemAction, completion: @escaping @Sendable (SystemActionRunOutcome) -> Void) {
         let script: String
@@ -17,6 +18,8 @@ enum SystemActionRunner {
             script = "tell application \"System Events\" to shut down"
         case .restart:
             script = "tell application \"System Events\" to restart"
+        case .lock:
+            script = lockScreenShortcutScript
         }
         queue.async {
             let outcome = perform(script: script)

@@ -262,7 +262,11 @@ final class AppController: NSObject {
             openPath(item.path, failure: "Couldn't open \(item.name).")
 
         case .runSystemAction(let action):
-            confirmSystemAction(action)
+            if action.requiresConfirmation {
+                confirmSystemAction(action)
+            } else {
+                startSystemAction(action)
+            }
 
         case .copyToClipboard(let text):
             let pasteboard = NSPasteboard.general
@@ -288,10 +292,7 @@ final class AppController: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning
-        switch action {
-        case .shutDown: alert.messageText = "Shut Down This Mac?"
-        case .restart: alert.messageText = "Restart This Mac?"
-        }
+        alert.messageText = "\(action.title) This Mac?"
         alert.informativeText = "All apps will close and any unsaved changes may be lost."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: action.title)
@@ -299,6 +300,10 @@ final class AppController: NSObject {
             restorePreviousAppFocus()
             return
         }
+        startSystemAction(action)
+    }
+
+    private func startSystemAction(_ action: SystemAction) {
         SystemActionRunner.run(action) { [weak self] outcome in
             MainActor.assumeIsolated {
                 self?.finishSystemAction(outcome, action: action)
@@ -309,11 +314,7 @@ final class AppController: NSObject {
     private func finishSystemAction(_ outcome: SystemActionRunOutcome, action: SystemAction) {
         guard case .failed(let permissionDenied, _) = outcome else { return }
         restorePreviousAppFocus()
-        let failure: String
-        switch action {
-        case .shutDown: failure = "Couldn't shut down this Mac."
-        case .restart: failure = "Couldn't restart this Mac."
-        }
+        let failure = "Couldn't \(action.title.lowercased()) this Mac."
         let text = permissionDenied
             ? "\(failure) Allow Vela to control System Events in System Settings › Privacy & Security › Automation."
             : failure
