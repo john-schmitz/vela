@@ -111,6 +111,57 @@ struct ConfigCodecTests {
         ))
     }
 
+    @Test func decodeDisabledCommandsValidatesEntriesAndKeepsKnownIDs() {
+        let json = """
+        {
+          "customCommands": [
+            {
+              "id": "notes-corner",
+              "title": "Notes Corner",
+              "frame": {
+                "x": { "fraction": 0 },
+                "y": { "fraction": 0 },
+                "width": { "fraction": 0.5 },
+                "height": { "fraction": 0.5 }
+              }
+            }
+          ],
+          "disabledCommands": [
+            "  first-third  ",
+            "notes-corner",
+            "first-third",
+            "missing-command",
+            "Bad ID",
+            42
+          ]
+        }
+        """
+        let result = decodeJSON(json)
+        #expect(result.config?.disabledCommands == [.firstThird, Fixture.id("notes-corner")])
+        #expect(result.warnings.map(\.path) == [
+            "disabledCommands[3]",
+            "disabledCommands[4]",
+            "disabledCommands[5]"
+        ])
+        #expect(result.warnings.map(\.message) == [
+            "Unknown command 'missing-command' was ignored.",
+            "ID must be lowercase letters, digits, and single hyphens, up to 48 characters.",
+            "Disabled command ID must be a string."
+        ])
+
+        for json in [
+            "{\"disabledCommands\": {\"first-third\": true}}",
+            "{\"disabledCommands\": \"first-third\"}",
+            "{\"disabledCommands\": null}"
+        ] {
+            let bad = decodeJSON(json)
+            #expect(bad.config?.disabledCommands.isEmpty == true)
+            #expect(bad.warnings.count == 1)
+            #expect(bad.warnings.first?.path == "disabledCommands")
+            #expect(bad.warnings.first?.message == "Disabled commands must be an array.")
+        }
+    }
+
     @Test func decodeAcceptsEveryPresetCombination() {
         for preset in HotkeyPreset.allCases {
             let result = decodeJSON("{\"hotkey\": \"\(preset.rawValue)\"}")
@@ -474,7 +525,12 @@ struct ConfigCodecTests {
                 height: .fraction(1, offset: 0)
             )
         )
-        let config = Config(hotkey: .optionCommandSpace, halfRepeat: .nextDisplay, customCommands: [notes, third])
+        let config = Config(
+            hotkey: .optionCommandSpace,
+            halfRepeat: .nextDisplay,
+            customCommands: [notes, third],
+            disabledCommands: [.firstThird, .topLeftSixth]
+        )
         let encoded = ConfigCodec.encode(config)
         let text = String(decoding: encoded, as: UTF8.self)
 
@@ -484,10 +540,17 @@ struct ConfigCodecTests {
         #expect(!text.contains("\\/"))
 
         let customRange = try #require(text.range(of: "\"customCommands\""))
+        let disabledRange = try #require(text.range(of: "\"disabledCommands\""))
         let halfRange = try #require(text.range(of: "\"halfRepeat\""))
         let hotkeyRange = try #require(text.range(of: "\"hotkey\""))
-        #expect(customRange.lowerBound < halfRange.lowerBound)
+        #expect(customRange.lowerBound < disabledRange.lowerBound)
+        #expect(disabledRange.lowerBound < halfRange.lowerBound)
         #expect(halfRange.lowerBound < hotkeyRange.lowerBound)
+        let disabledSection = try #require(text.range(of: "\"disabledCommands\""))
+        let disabledText = String(text[disabledSection.lowerBound...])
+        let firstThirdRange = try #require(disabledText.range(of: "\"first-third\""))
+        let sixthRange = try #require(disabledText.range(of: "\"top-left-sixth\""))
+        #expect(firstThirdRange.lowerBound < sixthRange.lowerBound)
 
         let frameKey = try #require(text.range(of: "\"frame\""))
         let idKey = try #require(text.range(of: "\"id\""))
@@ -749,18 +812,25 @@ struct ConfigCodecTests {
 
     @Test func configEditingSetsHotkeyAndHalfRepeat() throws {
         let notes = Fixture.custom("notes-corner", title: "Notes Corner")
-        let original = Config(hotkey: .optionSpace, halfRepeat: .snap, customCommands: [notes])
+        let original = Config(
+            hotkey: .optionSpace,
+            halfRepeat: .snap,
+            customCommands: [notes],
+            disabledCommands: [.firstThird, notes.id]
+        )
 
         let hotkeyResult = try #require(try? ConfigEditing.apply(.setHotkey(.optionShiftSpace), to: original).get())
         #expect(hotkeyResult.hotkey == .optionShiftSpace)
         #expect(hotkeyResult.halfRepeat == .snap)
         #expect(hotkeyResult.customCommands == [notes])
+        #expect(hotkeyResult.disabledCommands == [.firstThird, notes.id])
         #expect(original.hotkey == .optionSpace)
 
         let repeatResult = try #require(try? ConfigEditing.apply(.setHalfRepeat(.cycle), to: original).get())
         #expect(repeatResult.hotkey == .optionSpace)
         #expect(repeatResult.halfRepeat == .cycle)
         #expect(repeatResult.customCommands == [notes])
+        #expect(repeatResult.disabledCommands == [.firstThird, notes.id])
     }
 
     @Test func configEditingUpsertsAppendReplaceInPlaceAndRejectCollisions() throws {
@@ -814,16 +884,39 @@ struct ConfigCodecTests {
     @Test func configEditingDeletesExistingMissingAndBuiltinIDs() throws {
         let notes = Fixture.custom("notes-corner", title: "Notes Corner")
         let calc = Fixture.custom("calc", title: "Calculator")
-        let base = Config(customCommands: [notes, calc])
+        let base = Config(customCommands: [notes, calc], disabledCommands: [notes.id, .leftHalf])
 
         let deleted = try #require(try? ConfigEditing.apply(.deleteCustomCommand(notes.id), to: base).get())
         #expect(deleted.customCommands.map(\.id) == [calc.id])
+        #expect(deleted.disabledCommands == [.leftHalf])
 
         let missing = try #require(try? ConfigEditing.apply(.deleteCustomCommand(Fixture.id("missing")), to: base).get())
         #expect(missing.customCommands == [notes, calc])
+        #expect(missing.disabledCommands == [notes.id, .leftHalf])
 
         let builtin = try #require(try? ConfigEditing.apply(.deleteCustomCommand(.leftHalf), to: base).get())
         #expect(builtin.customCommands == [notes, calc])
+        #expect(builtin.disabledCommands == [notes.id, .leftHalf])
+    }
+
+    @Test func configEditingRenameKeepsDisabledStateForCustomCommand() throws {
+        let notes = Fixture.custom("notes-corner", title: "Notes Corner")
+        let calc = Fixture.custom("calc", title: "Calculator")
+        let base = Config(customCommands: [notes, calc], disabledCommands: [notes.id, .leftHalf])
+
+        let renamed = Fixture.custom("notes-v2", title: "Notes V2")
+        let result = try #require(
+            try? ConfigEditing.apply(.upsertCustomCommand(renamed, replacing: notes.id), to: base).get()
+        )
+        #expect(result.customCommands.map(\.id) == [renamed.id, calc.id])
+        #expect(result.disabledCommands == [renamed.id, .leftHalf])
+
+        let enabled = Fixture.custom("notes-v2", title: "Notes V2")
+        let enabledBase = Config(customCommands: [notes], disabledCommands: [.leftHalf])
+        let enabledResult = try #require(
+            try? ConfigEditing.apply(.upsertCustomCommand(enabled, replacing: notes.id), to: enabledBase).get()
+        )
+        #expect(enabledResult.disabledCommands == [.leftHalf])
     }
 
     @Test func configCodecValidateListReportsDuplicateCollisionAndFramePaths() {
