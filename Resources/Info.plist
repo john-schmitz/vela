@@ -42,7 +42,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Vela uses System Events to shut down or restart your Mac when you ask it to.</string>
+	<string>Vela uses System Events to lock, shut down, or restart your Mac when you ask it to.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Vela reads file names on your Desktop so you can find and open them from the launcher.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

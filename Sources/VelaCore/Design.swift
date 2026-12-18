@@ -378,6 +378,10 @@ public struct CommandStyleDesign: Equatable, Sendable {
             color: override.color ?? base.color
         )
     }
+
+    public func accent(for action: SystemAction) -> CommandAccentDesign {
+        CommandAccentDesign(symbol: action.symbolOverride ?? system.symbol, color: system.color)
+    }
 }
 
 public struct LauncherDesign: Equatable, Sendable {

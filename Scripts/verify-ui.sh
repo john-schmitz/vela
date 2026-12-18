@@ -132,6 +132,7 @@ capture_query "web" "zzzz" 0.7
 capture_query "setting" "wifi" 0.8
 capture_query "finder" "finder" 0.8
 capture_query "shutdown" "shutdown" 0.8
+capture_query "lock" "lock" 0.8
 capture_file_search "file" "report" 1.5
 
 open -g -a "$PWD/$PREVIEW" "vela://bogus"

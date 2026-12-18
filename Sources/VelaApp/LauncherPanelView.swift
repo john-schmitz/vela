@@ -291,10 +291,10 @@ private struct SearchRowView: View {
                 fallback: LauncherDesign.default.commands.setting,
                 size: design.icons.size
             )
-        case .systemAction:
+        case .systemAction(let action):
             CommandIcon(
-                accent: design.commands.system,
-                fallback: LauncherDesign.default.commands.system,
+                accent: design.commands.accent(for: action),
+                fallback: LauncherDesign.default.commands.accent(for: action),
                 size: design.icons.size
             )
         case .file(let item):
