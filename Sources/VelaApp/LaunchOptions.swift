@@ -7,6 +7,7 @@ struct DesignLabLaunch: Equatable {
 }
 
 struct LaunchOptions: Equatable {
+    var designerMode = false
     var uiTestPreview = false
     var uiTestArgument: String?
     var uiTestFile: String?
@@ -25,6 +26,8 @@ struct LaunchOptions: Equatable {
         while index < args.count {
             let argument = args[index]
             switch argument {
+            case "--designer":
+                options.designerMode = true
             case "--ui-test":
                 options.uiTestPreview = true
             case "--ui-test-argument":

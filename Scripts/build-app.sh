@@ -46,4 +46,21 @@ codesign --force --sign - --identifier dev.john.vela \
   --timestamp=none "$APP"
 codesign --verify --strict "$APP"
 
+DESIGNER_APP="dist/VelaDesigner.app"
+DESIGNER_CONTENTS="$DESIGNER_APP/Contents"
+rm -rf "$DESIGNER_APP"
+mkdir -p "$DESIGNER_CONTENTS/MacOS" "$DESIGNER_CONTENTS/Resources"
+cp "$BIN" "$DESIGNER_CONTENTS/MacOS/VelaDesigner"
+chmod +x "$DESIGNER_CONTENTS/MacOS/VelaDesigner"
+cp Resources/DesignerInfo.plist "$DESIGNER_CONTENTS/Info.plist"
+if [ -f Resources/AppIcon.icns ]; then
+  cp Resources/AppIcon.icns "$DESIGNER_CONTENTS/Resources/AppIcon.icns"
+fi
+plutil -lint "$DESIGNER_CONTENTS/Info.plist"
+codesign --force --sign - --identifier dev.john.vela.designer \
+  --requirements '=designated => identifier "dev.john.vela.designer"' \
+  --timestamp=none "$DESIGNER_APP"
+codesign --verify --strict "$DESIGNER_APP"
+
 echo "Artifact: $PWD/$APP"
+echo "Artifact: $PWD/$DESIGNER_APP"

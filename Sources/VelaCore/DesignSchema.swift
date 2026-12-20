@@ -226,6 +226,19 @@ extension DesignColor {
     }
 }
 
+struct DesignEditDescriptor<Root> {
+    let path: String
+    let kind: DesignEditKind
+    let value: (Root) -> DesignEditValue
+    let apply: (inout Root, DesignEditValue) -> Bool
+}
+
+struct DesignFieldEditor<Root> {
+    let kind: DesignEditKind
+    let value: (Root) -> DesignEditValue
+    let apply: (inout Root, DesignEditValue) -> Bool
+}
+
 struct DesignSchema<Root> {
     let fields: [DesignField<Root>]
     let groups: [DesignGroup<Root>]
@@ -299,12 +312,26 @@ struct DesignSchema<Root> {
         }
         return object.isEmpty ? nil : .object(object)
     }
+
+    func editDescriptors(path: String) -> [DesignEditDescriptor<Root>] {
+        fields.map { field in
+            DesignEditDescriptor(
+                path: JSONSupport.join(path, field.key),
+                kind: field.editor.kind,
+                value: field.editor.value,
+                apply: field.editor.apply
+            )
+        } + groups.flatMap { group in
+            group.editDescriptors(path)
+        }
+    }
 }
 
 struct DesignField<Root> {
     let key: String
     let decode: (inout Root, Any, String, Root, inout [ConfigWarning]) -> Void
     let encode: (Root, Root) -> JSONValue?
+    let editor: DesignFieldEditor<Root>
 }
 
 extension DesignField {
@@ -333,7 +360,18 @@ extension DesignField {
                 let current = value[keyPath: keyPath]
                 let defaultValue = fallback[keyPath: keyPath]
                 return current != defaultValue ? .number(Double(current)) : nil
-            }
+            },
+            editor: DesignFieldEditor(
+                kind: .number(range),
+                value: { .number(Double($0[keyPath: keyPath])) },
+                apply: { value, edit in
+                    guard case .number(let number) = edit,
+                          number.isFinite,
+                          range.contains(number) else { return false }
+                    value[keyPath: keyPath] = CGFloat(number)
+                    return true
+                }
+            )
         )
     }
 
@@ -361,16 +399,26 @@ extension DesignField {
                 let current = value[keyPath: keyPath]
                 let defaultValue = fallback[keyPath: keyPath]
                 return current != defaultValue ? .bool(current) : nil
-            }
+            },
+            editor: DesignFieldEditor(
+                kind: .flag,
+                value: { .flag($0[keyPath: keyPath]) },
+                apply: { value, edit in
+                    guard case .flag(let flag) = edit else { return false }
+                    value[keyPath: keyPath] = flag
+                    return true
+                }
+            )
         )
     }
 
-    static func choice<Value: RawRepresentable & Equatable>(
+    static func choice<Value: RawRepresentable & Equatable & CaseIterable>(
         _ key: String,
         _ keyPath: WritableKeyPath<Root, Value>,
         label: String
     ) -> DesignField<Root> where Value.RawValue == String {
-        DesignField<Root>(
+        let options = Value.allCases.map(\.rawValue)
+        return DesignField<Root>(
             key: key,
             decode: { value, raw, path, fallback, warnings in
                 let defaultValue = fallback[keyPath: keyPath]
@@ -398,7 +446,18 @@ extension DesignField {
                 let current = value[keyPath: keyPath]
                 let defaultValue = fallback[keyPath: keyPath]
                 return current != defaultValue ? .string(current.rawValue) : nil
-            }
+            },
+            editor: DesignFieldEditor(
+                kind: .choice(options: options),
+                value: { .choice($0[keyPath: keyPath].rawValue) },
+                apply: { value, edit in
+                    guard case .choice(let rawValue) = edit,
+                          options.contains(rawValue),
+                          let parsed = Value(rawValue: rawValue) else { return false }
+                    value[keyPath: keyPath] = parsed
+                    return true
+                }
+            )
         )
     }
 
@@ -425,7 +484,17 @@ extension DesignField {
                 let current = value[keyPath: keyPath]
                 let defaultValue = fallback[keyPath: keyPath]
                 return current != defaultValue ? current.jsonValue : nil
-            }
+            },
+            editor: DesignFieldEditor(
+                kind: .color,
+                value: { .color($0[keyPath: keyPath]) },
+                apply: { value, edit in
+                    guard case .color(let color) = edit,
+                          DesignColor.isValidForEditing(color) else { return false }
+                    value[keyPath: keyPath] = color
+                    return true
+                }
+            )
         )
     }
 
@@ -452,7 +521,17 @@ extension DesignField {
                 let current = value[keyPath: keyPath]
                 let defaultValue = fallback[keyPath: keyPath]
                 return current != defaultValue ? .string(current) : nil
-            }
+            },
+            editor: DesignFieldEditor(
+                kind: .symbol,
+                value: { .symbol($0[keyPath: keyPath]) },
+                apply: { value, edit in
+                    guard case .symbol(let symbol) = edit,
+                          let parsed = JSONSupport.parseSymbol(symbol) else { return false }
+                    value[keyPath: keyPath] = parsed
+                    return true
+                }
+            )
         )
     }
 }
@@ -461,6 +540,7 @@ struct DesignGroup<Root> {
     let key: String
     let decode: (inout Root, Any, String, Root, inout [ConfigWarning]) -> Void
     let encode: (Root, Root) -> JSONValue?
+    let editDescriptors: (String) -> [DesignEditDescriptor<Root>]
 }
 
 extension DesignGroup {
@@ -489,6 +569,21 @@ extension DesignGroup {
                 let defaultChild = fallback[keyPath: keyPath]
                 guard child != defaultChild else { return nil }
                 return schema.encodeOverrides(child, relativeTo: defaultChild)
+            },
+            editDescriptors: { path in
+                schema.editDescriptors(path: JSONSupport.join(path, key)).map { descriptor in
+                    DesignEditDescriptor<Root>(
+                        path: descriptor.path,
+                        kind: descriptor.kind,
+                        value: { descriptor.value($0[keyPath: keyPath]) },
+                        apply: { value, edit in
+                            var child = value[keyPath: keyPath]
+                            guard descriptor.apply(&child, edit) else { return false }
+                            value[keyPath: keyPath] = child
+                            return true
+                        }
+                    )
+                }
             }
         )
     }

@@ -2,7 +2,7 @@
 
 Vela is a menu-bar window manager and Spotlight-style launcher for macOS. Press one shortcut, type a window command such as `left half`, an app or file name, or `2+2`, then press Return. Window commands move the focused window. Apps launch. Home files open. Calculations copy their result. It replaces Raycast's window management and basic Spotlight search without an account or extensions.
 
-Vela is a local build. The build output is `dist/Vela.app`, and `make install` copies it to `/Applications/Vela.app` and adds it as a login item.
+Vela is a local build. Build outputs are `dist/Vela.app` and the companion `dist/VelaDesigner.app`; `make install` copies both to `/Applications` and adds Vela as a login item.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ Vela is a local build. The build output is `dist/Vela.app`, and `make install` c
 
 ## Install and grant access
 
-1. Run `make install` to build Vela, copy it to `/Applications/Vela.app`, and add it as a login item so it opens at login. To try it without installing, run `make app` and open `dist/Vela.app`.
+1. Run `make install` to build Vela and Vela Designer, copy them to `/Applications`, and add Vela as a login item so it opens at login. To try Vela without installing, run `make app` and open `dist/Vela.app`.
 2. Open `/Applications/Vela.app`. Vela appears as a rectangle icon in the menu bar and has no Dock icon.
 3. On first launch, Vela opens its setup panel. Click **Open System Settings**, enable **Vela** under **Privacy & Security > Accessibility**, then click **Recheck** in Vela's panel.
 4. Press `⌥Space` (Option+Space) to open the launcher.
@@ -370,6 +370,24 @@ The script prints the variant report and warning paths when it finishes. Invalid
 
 The 20-variant sample set is `design/design-variants-20.json`. Render it with `make design-lab VARIANTS=design/design-variants-20.json`.
 
+## Designer app
+
+`VelaDesigner.app` is a companion editor for the complete Vela config. Build and open it with:
+
+```sh
+make designer
+```
+
+The designer shows the real launcher renderer beside editable controls for General settings, custom commands, disabled commands, every visual design token, and per-command style overrides. Switch between the search, argument, and onboarding scenes to inspect parts of the design that do not appear in the default launcher. Use the inspector filter to find a setting by its JSON path.
+
+Edits update the preview immediately but do not write the config automatically. **Save** writes `~/Library/Application Support/Vela/config.json` atomically; **Revert** restores the last saved draft, and **Reload** discards the draft and reads the file again. If the loaded file had warnings, Save preserves its untouched contents in `config.json.bak` before writing the sanitized config. After saving, choose **Reload Config** in the running Vela app to apply the changes there.
+
+The build creates both `dist/Vela.app` and `dist/VelaDesigner.app`. The designer has the separate bundle ID `dev.john.vela.designer`, so it can run while Vela is open. It does not register a global hotkey, request Accessibility access, handle `vela://` links, or execute launcher results. To experiment without changing your real config, open it with an alternate file:
+
+```sh
+open -n dist/VelaDesigner.app --args --config "$PWD/design/scratch-config.json"
+```
+
 ## Deeplinks
 
 Vela registers the `vela://` URL scheme. Deeplinks run the same commands as the launcher without opening the panel. Use `open -g` so the current app stays frontmost. Plain `open` lets LaunchServices bring Vela forward before the link arrives; Vela remembers the app that was active before that activation, so command links still target its focused window.
@@ -439,9 +457,10 @@ These Spotlight features are also out of scope:
 ```sh
 make test       # run the VelaCore Swift Testing suite
 make build      # debug build of the package
-make app        # release build, Vela.app assembly, ad-hoc codesign into dist/
-make install    # build Vela.app, copy it to /Applications, and add it as a login item
+make app        # release build, Vela.app and VelaDesigner.app assembly, ad-hoc codesign into dist/
+make install    # install both apps in /Applications and add Vela as a login item
 make run        # build and open dist/Vela.app
+make designer   # build and open dist/VelaDesigner.app
 make smoke      # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
 make design-lab # render design/design-variants.json to PNGs and a contact sheet in dist/design/
 make clean      # remove build products and dist/
