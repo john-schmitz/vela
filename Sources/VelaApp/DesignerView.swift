@@ -336,7 +336,9 @@ struct DesignerView: View {
         let filter = model.fieldFilter.trimmingCharacters(in: .whitespacesAndNewlines)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !filter.isEmpty {
+                if let selection = model.inspectionSelection {
+                    inspectionWorkspace(selection)
+                } else if !filter.isEmpty {
                     fieldWorkspace(
                         title: "Matching Design Fields",
                         subtitle: "\(filteredFields(model.designFields, filter: filter).count) descriptor\(filteredFields(model.designFields, filter: filter).count == 1 ? "" : "s") across the complete design schema.",
@@ -385,6 +387,38 @@ struct DesignerView: View {
         fields.filter { field in
             let searchable = "\(field.path) \(DesignerText.title(field.path)) \(DesignerText.humanReadablePath(field.path))"
             return searchable.localizedCaseInsensitiveContains(filter)
+        }
+    }
+
+    private func inspectionWorkspace(_ selection: LauncherDesignInspectionTarget) -> some View {
+        let fields = model.designFields.filter { field in
+            selection.paths.contains { path in
+                field.path == path || field.path.hasPrefix(path + ".")
+            }
+        }
+        return Group {
+            DesignerCard {
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: "cursorarrow.rays")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Inspecting \(selection.title)")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text("Showing config values that affect the clicked preview element.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Clear") { model.clearInspection() }
+                        .controlSize(.small)
+                }
+            }
+            fieldWorkspace(
+                title: selection.title,
+                subtitle: "\(fields.count) matching setting\(fields.count == 1 ? "" : "s") · \(selection.paths.joined(separator: " · "))",
+                fields: fields
+            )
         }
     }
 
@@ -976,6 +1010,9 @@ private struct DesignerSymbolTextField: View {
 
 private struct DesignerLivePreview: View {
     @ObservedObject var model: DesignerModel
+    @State private var isInspecting = false
+    @State private var targets: [LauncherDesignInspectionTarget] = []
+    @State private var hoveredTargetID: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -983,11 +1020,27 @@ private struct DesignerLivePreview: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Live Preview")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Real renderer · no autosave")
+                    Text(isInspecting ? "Click a text or layout element" : "Real renderer · no autosave")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isInspecting ? Color.cyan : Color.secondary)
                 }
                 Spacer()
+                Button {
+                    isInspecting.toggle()
+                    hoveredTargetID = nil
+                } label: {
+                    Label("Inspect", systemImage: "cursorarrow.rays")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isInspecting ? Color.white : Color.secondary)
+                        .frame(width: 66, height: 25)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(isInspecting ? Color.accentColor : Color.primary.opacity(0.07))
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isInspecting ? "Turn off Inspect mode" : "Inspect preview elements")
+                .help(isInspecting ? "Turn off Inspect mode" : "Click preview elements to find their config values")
                 Picker("Scene", selection: $model.scene) {
                     ForEach(DesignLabScene.allCases, id: \.self) { scene in
                         Text(DesignerText.title(scene.rawValue)).tag(scene)
@@ -995,7 +1048,7 @@ private struct DesignerLivePreview: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 278)
+                .frame(width: 240)
             }
             .padding(.horizontal, 18)
             .frame(height: 54)
@@ -1012,30 +1065,97 @@ private struct DesignerLivePreview: View {
                 )
                 ZStack {
                     DesignerDesktopBackdrop()
-                    launcherPanel
-                        .scaleEffect(scale)
-                        .frame(width: panel.width * scale, height: panel.height * scale)
-                        .allowsHitTesting(false)
+                    ZStack {
+                        launcherPanel
+                        if isInspecting {
+                            inspectionOverlay
+                            inspectionInputOverlay
+                        }
+                    }
+                    .frame(width: panel.width, height: panel.height)
+                    .scaleEffect(scale)
+                    .frame(width: panel.width * scale, height: panel.height * scale)
+                    .allowsHitTesting(isInspecting)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     HStack(spacing: 7) {
-                        Image(systemName: "rectangle.and.arrow.up.right.and.arrow.down.left")
-                        Text("\(DesignerText.number(Double(panel.width))) × \(DesignerText.number(Double(panel.height))) pt")
-                        Text("·")
-                        Text("\(Int((scale * 100).rounded()))%")
+                        Image(systemName: isInspecting ? "cursorarrow.rays" : "rectangle.and.arrow.up.right.and.arrow.down.left")
+                        Text(isInspecting ? "Click an element to show its config" : "\(DesignerText.number(Double(panel.width))) × \(DesignerText.number(Double(panel.height))) pt")
+                        if !isInspecting {
+                            Text("·")
+                            Text("\(Int((scale * 100).rounded()))%")
+                        }
                     }
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.70))
+                    .foregroundStyle(.white.opacity(0.78))
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(Color.black.opacity(0.28)))
+                    .background(Capsule().fill(Color.black.opacity(0.36)))
                     .padding(.bottom, 15)
+                    .allowsHitTesting(false)
                 }
             }
             .clipped()
         }
         .background(Color(nsColor: .underPageBackgroundColor))
+        .onPreferenceChange(LauncherDesignInspectionPreferenceKey.self) { targets = $0 }
+        .onChange(of: model.scene) { _, _ in hoveredTargetID = nil }
+    }
+
+    private var inspectionOverlay: some View {
+        let design = model.config.design
+        let visibleTargets = targets
+            .filter { $0.frame.width > 1 && $0.frame.height > 1 }
+            .sorted { lhs, rhs in
+                lhs.frame.width * lhs.frame.height > rhs.frame.width * rhs.frame.height
+            }
+        return ZStack {
+            ForEach(visibleTargets) { target in
+                let isSelected = model.inspectionSelection?.id == target.id
+                let isHovered = hoveredTargetID == target.id
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Color.cyan.opacity(isSelected ? 0.22 : isHovered ? 0.14 : 0.025))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? Color.white : Color.cyan.opacity(isHovered ? 0.95 : 0.32),
+                                lineWidth: isSelected ? 2 : isHovered ? 1.5 : 0.75
+                            )
+                    )
+                    .frame(width: target.frame.width, height: target.frame.height)
+                    .position(x: target.frame.midX, y: target.frame.midY)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: design.panel.width, height: design.panel.height)
+        .clipShape(RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous))
+    }
+
+    /// Intercepts gestures above the real renderer while Inspect mode is active. Without this
+    /// layer, launcher rows and text fields consume clicks before the inspector can resolve them.
+    private var inspectionInputOverlay: some View {
+        Color.clear
+            .frame(width: model.config.design.panel.width, height: model.config.design.panel.height)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { point in
+                if let target = LauncherDesignInspection.target(at: point, targets: targets) {
+                    model.inspect(target)
+                }
+            }
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let point):
+                    hoveredTargetID = LauncherDesignInspection.target(at: point, targets: targets)?.id
+                case .ended:
+                    hoveredTargetID = nil
+                }
+            }
+            .help(hoveredTarget.map { "\($0.title)\n\($0.paths.joined(separator: "\n"))" } ?? "Click a preview element to show its config values")
+    }
+
+    private var hoveredTarget: LauncherDesignInspectionTarget? {
+        targets.first { $0.id == hoveredTargetID }
     }
 
     private var launcherPanel: some View {

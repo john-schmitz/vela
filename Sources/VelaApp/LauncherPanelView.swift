@@ -60,6 +60,8 @@ struct LauncherPanelView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous))
             .environment(\.launcherDesign, design)
+            .coordinateSpace(name: LauncherDesignInspectionCoordinateSpace.name)
+            .launcherDesignInspection(id: "panel", title: "Launcher Panel", paths: ["design.panel"])
     }
 
     @ViewBuilder
@@ -92,6 +94,11 @@ private struct SearchLayout: View {
                 Image(systemName: Symbols.resolve(design.search.iconSymbol, fallback: LauncherDesign.default.search.iconSymbol))
                     .font(design.search.iconStyle.swiftUIFont)
                     .foregroundStyle(design.palette.searchIcon.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "search-icon",
+                        title: "Search Icon",
+                        paths: ["design.search.iconSymbol", "design.search.iconStyle", "design.palette.searchIcon"]
+                    )
                 CommandTextField(
                     text: search.query,
                     placeholder: search.placeholder,
@@ -99,11 +106,32 @@ private struct SearchLayout: View {
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: design.input.height)
+                .launcherDesignInspection(
+                    id: "search-input",
+                    title: "Search Input",
+                    paths: [
+                        "design.input",
+                        "design.palette.inputText",
+                        "design.palette.inputPlaceholder",
+                        "design.palette.inputCaret",
+                        "design.palette.inputSelectionFill",
+                        "design.palette.inputSelectionText"
+                    ]
+                )
             }
             .padding(.horizontal, design.search.horizontalPadding)
             .frame(height: design.search.headerHeight)
+            .launcherDesignInspection(
+                id: "search-header",
+                title: "Search Header",
+                paths: [
+                    "design.search.headerHeight",
+                    "design.search.horizontalPadding",
+                    "design.search.spacing"
+                ]
+            )
             .id("search")
-            Hairline()
+            Hairline(inspectionID: "search-header-divider")
             SearchResultsList(search: search, send: send)
             HintFooter(hints: search.hints, warningCount: warningCount)
         }
@@ -125,7 +153,7 @@ private struct SearchResultsList: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(search.sections.enumerated()), id: \.offset) { index, section in
                             if let title = section.title {
-                                sectionHeader(title, isFirst: index == 0)
+                                sectionHeader(title, index: index)
                             }
                             ForEach(section.rows, id: \.id) { row in
                                 SearchRowView(
@@ -142,6 +170,11 @@ private struct SearchResultsList: View {
                     .padding(.top, design.results.list.topPadding)
                     .padding(.bottom, design.results.list.bottomPadding)
                 }
+                .launcherDesignInspection(
+                    id: "search-results-list",
+                    title: "Results List",
+                    paths: ["design.results.list"]
+                )
                 .onAppear {
                     scroll(proxy, to: search.selected, animated: false)
                 }
@@ -170,15 +203,20 @@ private struct SearchResultsList: View {
         return ScrollKey(selected: search.selected, index: index)
     }
 
-    private func sectionHeader(_ title: String, isFirst: Bool) -> some View {
+    private func sectionHeader(_ title: String, index: Int) -> some View {
         let header = design.results.sectionHeader
         return Text(title.uppercased())
             .font(header.style.swiftUIFont)
             .kerning(header.tracking)
             .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
             .padding(.leading, header.leadingPadding)
-            .padding(.top, isFirst ? header.firstTopPadding : header.topPadding)
+            .padding(.top, index == 0 ? header.firstTopPadding : header.topPadding)
             .padding(.bottom, header.bottomPadding)
+            .launcherDesignInspection(
+                id: "search-section-\(index)",
+                title: "Section Header: \(title)",
+                paths: ["design.results.sectionHeader", "design.palette.tertiaryText"]
+            )
     }
 
     private func emptyState(_ message: String) -> some View {
@@ -187,18 +225,42 @@ private struct SearchResultsList: View {
             Image(systemName: Symbols.resolve(empty.iconSymbol, fallback: LauncherDesign.default.results.empty.iconSymbol))
                 .font(empty.iconStyle.swiftUIFont)
                 .foregroundStyle(design.palette.emptyIcon.swiftUIColor)
+                .launcherDesignInspection(
+                    id: "search-empty-icon",
+                    title: "Empty Results Icon",
+                    paths: [
+                        "design.results.empty.iconSymbol",
+                        "design.results.empty.iconStyle",
+                        "design.palette.emptyIcon"
+                    ]
+                )
             Text(message)
                 .font(empty.titleStyle.swiftUIFont)
                 .foregroundStyle(design.palette.emptyTitle.swiftUIColor)
                 .multilineTextAlignment(.center)
+                .launcherDesignInspection(
+                    id: "search-empty-title",
+                    title: "Empty Results Title",
+                    paths: ["design.results.empty.titleStyle", "design.palette.emptyTitle"]
+                )
             if let hint = search.emptyHint {
                 Text(hint)
                     .font(empty.hintStyle.swiftUIFont)
                     .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "search-empty-hint",
+                        title: "Empty Results Hint",
+                        paths: ["design.results.empty.hintStyle", "design.palette.tertiaryText"]
+                    )
             }
         }
         .padding(.horizontal, empty.horizontalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .launcherDesignInspection(
+            id: "search-empty-layout",
+            title: "Empty Results Layout",
+            paths: ["design.results.empty.spacing", "design.results.empty.horizontalPadding"]
+        )
     }
 
     private func handlePointerMove(_ row: SearchRow) {
@@ -231,6 +293,10 @@ private struct SearchRowView: View {
     let onTap: () -> Void
     @Environment(\.launcherDesign) private var design
 
+    private var inspectionID: String {
+        "search-row-\(String(reflecting: row.id))"
+    }
+
     var body: some View {
         let rowDesign = design.results.row
         HStack(spacing: rowDesign.spacing) {
@@ -241,12 +307,30 @@ private struct SearchRowView: View {
                     .foregroundStyle((isSelected ? design.palette.rowTitleSelected : design.palette.rowTitle).swiftUIColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .launcherDesignInspection(
+                        id: "\(inspectionID)-title",
+                        title: "Result Title: \(row.title)",
+                        paths: [
+                            "design.results.row.titleStyle",
+                            "design.palette.rowTitle",
+                            "design.palette.rowTitleSelected"
+                        ]
+                    )
                 if let subtitle = row.subtitle {
                     Text(subtitle)
                         .font(rowDesign.subtitleStyle.swiftUIFont)
                         .foregroundStyle((isSelected ? design.palette.rowSubtitleSelected : design.palette.rowSubtitle).swiftUIColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .launcherDesignInspection(
+                            id: "\(inspectionID)-subtitle",
+                            title: "Result Subtitle: \(subtitle)",
+                            paths: [
+                                "design.results.row.subtitleStyle",
+                                "design.palette.rowSubtitle",
+                                "design.palette.rowSubtitleSelected"
+                            ]
+                        )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,6 +339,15 @@ private struct SearchRowView: View {
                 .foregroundStyle((isSelected ? design.palette.rowMetaSelected : design.palette.rowMeta).swiftUIColor)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
+                .launcherDesignInspection(
+                    id: "\(inspectionID)-meta",
+                    title: "Result Meta: \(row.categoryTitle)",
+                    paths: [
+                        "design.results.row.metaStyle",
+                        "design.palette.rowMeta",
+                        "design.palette.rowMetaSelected"
+                    ]
+                )
         }
         .padding(.horizontal, rowDesign.horizontalPadding)
         .frame(height: rowDesign.height)
@@ -268,6 +361,20 @@ private struct SearchRowView: View {
                     isSelected ? design.palette.selectionStroke.swiftUIColor : Color.clear,
                     lineWidth: rowDesign.selectionStrokeWidth
                 )
+        )
+        .launcherDesignInspection(
+            id: inspectionID,
+            title: "Result Row: \(row.title)",
+            paths: [
+                "design.results.row.height",
+                "design.results.row.cornerRadius",
+                "design.results.row.horizontalPadding",
+                "design.results.row.spacing",
+                "design.results.row.textSpacing",
+                "design.results.row.selectionStrokeWidth",
+                "design.palette.selectionFill",
+                "design.palette.selectionStroke"
+            ]
         )
         .contentShape(RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous))
         .background(PointerMotionObserver(onMove: onPointerMove))
@@ -406,19 +513,54 @@ private struct ArgumentLayout: View {
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: design.input.height)
+                .launcherDesignInspection(
+                    id: "argument-input",
+                    title: "Argument Input",
+                    paths: [
+                        "design.input",
+                        "design.palette.inputText",
+                        "design.palette.inputPlaceholder",
+                        "design.palette.inputCaret",
+                        "design.palette.inputSelectionFill",
+                        "design.palette.inputSelectionText"
+                    ]
+                )
             }
             .padding(.horizontal, design.argument.headerHorizontalPadding)
             .frame(height: design.argument.headerHeight)
+            .launcherDesignInspection(
+                id: "argument-header",
+                title: "Argument Header",
+                paths: [
+                    "design.argument.headerHeight",
+                    "design.argument.headerHorizontalPadding",
+                    "design.argument.headerSpacing"
+                ]
+            )
             .id("argument-\(argument.command.rawValue)")
-            Hairline()
+            Hairline(inspectionID: "argument-header-divider")
             VStack(alignment: .leading, spacing: 0) {
                 Text(argument.title)
                     .font(design.argument.titleStyle.swiftUIFont)
                     .foregroundStyle(design.palette.primaryText.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "argument-title",
+                        title: "Argument Title",
+                        paths: ["design.argument.titleStyle", "design.palette.primaryText"]
+                    )
                 Text(argument.prompt)
                     .font(design.argument.promptStyle.swiftUIFont)
                     .foregroundStyle(design.palette.secondaryText.swiftUIColor)
                     .padding(.top, design.argument.promptTopPadding)
+                    .launcherDesignInspection(
+                        id: "argument-prompt",
+                        title: "Argument Prompt",
+                        paths: [
+                            "design.argument.promptStyle",
+                            "design.argument.promptTopPadding",
+                            "design.palette.secondaryText"
+                        ]
+                    )
                 Spacer(minLength: design.argument.spacerMinLength)
                 ArgumentFeedbackView(
                     feedback: argument.feedback,
@@ -429,6 +571,16 @@ private struct ArgumentLayout: View {
             .padding(.top, design.argument.bodyTopPadding)
             .padding(.bottom, design.argument.bodyBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .launcherDesignInspection(
+                id: "argument-body",
+                title: "Argument Body",
+                paths: [
+                    "design.argument.bodyHorizontalPadding",
+                    "design.argument.bodyTopPadding",
+                    "design.argument.bodyBottomPadding",
+                    "design.argument.spacerMinLength"
+                ]
+            )
             HintFooter(hints: argument.hints, warningCount: warningCount)
         }
     }
@@ -455,43 +607,95 @@ private struct ArgumentFeedbackView: View {
             HStack(spacing: feedbackDesign.infoSpacing) {
                 Image(systemName: Symbols.resolve(feedbackDesign.infoSymbol, fallback: defaultFeedback.infoSymbol))
                     .font(feedbackDesign.infoStyle.swiftUIFont)
+                    .launcherDesignInspection(
+                        id: "argument-feedback-info-icon",
+                        title: "Argument Feedback Info Icon",
+                        paths: [
+                            "design.argument.feedback.infoSymbol",
+                            "design.argument.feedback.infoStyle",
+                            "design.palette.tertiaryText"
+                        ]
+                    )
                 Text("Type a value, then press Return.")
                     .font(feedbackDesign.infoTextStyle.swiftUIFont)
+                    .launcherDesignInspection(
+                        id: "argument-feedback-info-text",
+                        title: "Argument Feedback Info Text",
+                        paths: ["design.argument.feedback.infoTextStyle", "design.palette.tertiaryText"]
+                    )
             }
             .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
             .padding(.vertical, feedbackDesign.infoVerticalPadding)
+            .launcherDesignInspection(
+                id: "argument-feedback-info",
+                title: "Argument Feedback Info",
+                paths: [
+                    "design.argument.feedback.infoSpacing",
+                    "design.argument.feedback.infoVerticalPadding",
+                    "design.palette.tertiaryText"
+                ]
+            )
         case .valid(let preview):
             card(
                 icon: Symbols.resolve(feedbackDesign.validSymbol, fallback: defaultFeedback.validSymbol),
                 text: preview,
                 trailing: validCaption,
-                tint: feedbackDesign.validColor.swiftUIColor
+                tint: feedbackDesign.validColor.swiftUIColor,
+                tintColorPath: "design.argument.feedback.validColor",
+                symbolPath: "design.argument.feedback.validSymbol"
             )
         case .invalid(let message):
             card(
                 icon: Symbols.resolve(feedbackDesign.invalidSymbol, fallback: defaultFeedback.invalidSymbol),
                 text: message,
                 trailing: nil,
-                tint: feedbackDesign.invalidColor.swiftUIColor
+                tint: feedbackDesign.invalidColor.swiftUIColor,
+                tintColorPath: "design.argument.feedback.invalidColor",
+                symbolPath: "design.argument.feedback.invalidSymbol"
             )
         }
     }
 
-    private func card(icon: String, text: String, trailing: String?, tint: Color) -> some View {
+    private func card(
+        icon: String,
+        text: String,
+        trailing: String?,
+        tint: Color,
+        tintColorPath: String,
+        symbolPath: String
+    ) -> some View {
         let feedbackDesign = design.argument.feedback
         return HStack(alignment: .firstTextBaseline, spacing: feedbackDesign.cardSpacing) {
             Image(systemName: icon)
                 .font(feedbackDesign.cardIconStyle.swiftUIFont)
                 .foregroundStyle(tint)
+                .launcherDesignInspection(
+                    id: "argument-feedback-card-icon",
+                    title: "Argument Feedback Card Icon",
+                    paths: ["design.argument.feedback.cardIconStyle", symbolPath, tintColorPath]
+                )
             Text(text)
                 .font(feedbackDesign.cardTextStyle.swiftUIFont)
                 .foregroundStyle(feedbackDesign.textColor.swiftUIColor)
                 .fixedSize(horizontal: false, vertical: true)
+                .launcherDesignInspection(
+                    id: "argument-feedback-card-text",
+                    title: "Argument Feedback Card Text",
+                    paths: ["design.argument.feedback.cardTextStyle", "design.argument.feedback.textColor"]
+                )
             Spacer(minLength: feedbackDesign.cardTrailingSpacing)
             if let trailing {
                 Text(trailing)
                     .font(feedbackDesign.cardTrailingStyle.swiftUIFont)
                     .foregroundStyle(feedbackDesign.trailingColor.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "argument-feedback-card-trailing",
+                        title: "Argument Feedback Card Trailing Text",
+                        paths: [
+                            "design.argument.feedback.cardTrailingStyle",
+                            "design.argument.feedback.trailingColor"
+                        ]
+                    )
             }
         }
         .padding(.horizontal, feedbackDesign.cardHorizontalPadding)
@@ -503,6 +707,21 @@ private struct ArgumentFeedbackView: View {
         .overlay(
             RoundedRectangle(cornerRadius: feedbackDesign.cardCornerRadius, style: .continuous)
                 .strokeBorder(tint.opacity(feedbackDesign.cardStrokeOpacity), lineWidth: feedbackDesign.cardStrokeWidth)
+        )
+        .launcherDesignInspection(
+            id: "argument-feedback-card",
+            title: "Argument Feedback Card",
+            paths: [
+                "design.argument.feedback.cardSpacing",
+                "design.argument.feedback.cardTrailingSpacing",
+                "design.argument.feedback.cardHorizontalPadding",
+                "design.argument.feedback.cardVerticalPadding",
+                "design.argument.feedback.cardCornerRadius",
+                "design.argument.feedback.cardFillOpacity",
+                "design.argument.feedback.cardStrokeOpacity",
+                "design.argument.feedback.cardStrokeWidth",
+                tintColorPath
+            ]
         )
     }
 }
@@ -525,6 +744,15 @@ private struct OnboardingLayout: View {
                     .font(design.onboarding.titleStyle.swiftUIFont)
                     .foregroundStyle(design.palette.primaryText.swiftUIColor)
                     .padding(.top, design.onboarding.titleTopPadding)
+                    .launcherDesignInspection(
+                        id: "onboarding-title",
+                        title: "Onboarding Title",
+                        paths: [
+                            "design.onboarding.titleStyle",
+                            "design.onboarding.titleTopPadding",
+                            "design.palette.primaryText"
+                        ]
+                    )
                 Text(onboarding.message)
                     .font(design.onboarding.messageStyle.swiftUIFont)
                     .foregroundStyle(design.onboarding.messageColor.swiftUIColor)
@@ -533,16 +761,46 @@ private struct OnboardingLayout: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: design.onboarding.messageMaxWidth)
                     .padding(.top, design.onboarding.messageTopPadding)
+                    .launcherDesignInspection(
+                        id: "onboarding-message",
+                        title: "Onboarding Message",
+                        paths: [
+                            "design.onboarding.messageStyle",
+                            "design.onboarding.messageColor",
+                            "design.onboarding.messageTopPadding",
+                            "design.onboarding.messageLineSpacing",
+                            "design.onboarding.messageMaxWidth"
+                        ]
+                    )
                 buttons
                     .padding(.top, design.onboarding.buttonsTopPadding)
+                    .launcherDesignInspection(
+                        id: "onboarding-buttons",
+                        title: "Onboarding Buttons Layout",
+                        paths: ["design.onboarding.buttonsTopPadding", "design.onboarding.buttonSpacing"]
+                    )
                 if let footnote = onboarding.footnote {
                     footnoteView(footnote)
                         .padding(.top, design.onboarding.footnoteTopPadding)
+                        .launcherDesignInspection(
+                            id: "onboarding-footnote-layout",
+                            title: "Onboarding Footnote Layout",
+                            paths: [
+                                "design.onboarding.footnoteTopPadding",
+                                "design.onboarding.footnoteSpacing",
+                                "design.onboarding.footnoteMaxWidth"
+                            ]
+                        )
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, design.onboarding.horizontalPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .launcherDesignInspection(
+                id: "onboarding-content",
+                title: "Onboarding Content",
+                paths: ["design.onboarding.horizontalPadding"]
+            )
             HintFooter(hints: onboarding.hints, warningCount: warningCount)
         }
     }
@@ -564,6 +822,20 @@ private struct OnboardingLayout: View {
             radius: onboardingDesign.iconShadow.radius,
             x: 0,
             y: onboardingDesign.iconShadow.offsetY
+        )
+        .launcherDesignInspection(
+            id: "onboarding-icon-tile",
+            title: "Onboarding Icon Tile",
+            paths: [
+                "design.onboarding.iconSize",
+                "design.onboarding.iconCornerRadius",
+                "design.onboarding.iconSymbol",
+                "design.onboarding.iconSymbolStyle",
+                "design.onboarding.iconGradient",
+                "design.onboarding.iconBorder",
+                "design.onboarding.iconShadow",
+                "design.icons.symbolColor"
+            ]
         )
     }
 
@@ -611,6 +883,21 @@ private struct OnboardingLayout: View {
                         x: 0,
                         y: onboardingDesign.primaryShadow.offsetY
                     )
+                    .launcherDesignInspection(
+                        id: "onboarding-primary-button",
+                        title: "Primary Onboarding Button",
+                        paths: [
+                            "design.onboarding.buttonStyle",
+                            "design.onboarding.buttonShape",
+                            "design.onboarding.buttonCornerRadius",
+                            "design.onboarding.buttonHorizontalPadding",
+                            "design.onboarding.buttonVerticalPadding",
+                            "design.onboarding.primaryButtonTextColor",
+                            "design.onboarding.primaryGradient",
+                            "design.onboarding.primaryBorder",
+                            "design.onboarding.primaryShadow"
+                        ]
+                    )
             }
             .buttonStyle(.plain)
 
@@ -627,6 +914,20 @@ private struct OnboardingLayout: View {
                             lineWidth: onboardingDesign.secondaryBorder.width
                         )
                     )
+                    .launcherDesignInspection(
+                        id: "onboarding-secondary-button",
+                        title: "Secondary Onboarding Button",
+                        paths: [
+                            "design.onboarding.buttonStyle",
+                            "design.onboarding.buttonShape",
+                            "design.onboarding.buttonCornerRadius",
+                            "design.onboarding.buttonHorizontalPadding",
+                            "design.onboarding.buttonVerticalPadding",
+                            "design.onboarding.secondaryButtonTextColor",
+                            "design.onboarding.secondaryButtonFill",
+                            "design.onboarding.secondaryBorder"
+                        ]
+                    )
             }
             .buttonStyle(.plain)
         }
@@ -638,11 +939,25 @@ private struct OnboardingLayout: View {
             Image(systemName: Symbols.resolve(onboardingDesign.footnoteSymbol, fallback: LauncherDesign.default.onboarding.footnoteSymbol))
                 .font(onboardingDesign.footnoteIconStyle.swiftUIFont)
                 .foregroundStyle(onboardingDesign.footnoteIconColor.swiftUIColor)
+                .launcherDesignInspection(
+                    id: "onboarding-footnote-icon",
+                    title: "Onboarding Footnote Icon",
+                    paths: [
+                        "design.onboarding.footnoteSymbol",
+                        "design.onboarding.footnoteIconStyle",
+                        "design.onboarding.footnoteIconColor"
+                    ]
+                )
             Text(footnote)
                 .font(onboardingDesign.footnoteTextStyle.swiftUIFont)
                 .foregroundStyle(onboardingDesign.footnoteTextColor.swiftUIColor)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+                .launcherDesignInspection(
+                    id: "onboarding-footnote-text",
+                    title: "Onboarding Footnote Text",
+                    paths: ["design.onboarding.footnoteTextStyle", "design.onboarding.footnoteTextColor"]
+                )
         }
         .frame(maxWidth: onboardingDesign.footnoteMaxWidth, alignment: .leading)
     }
@@ -651,12 +966,18 @@ private struct OnboardingLayout: View {
 // MARK: - Shared chrome
 
 private struct Hairline: View {
+    let inspectionID: String
     @Environment(\.launcherDesign) private var design
 
     var body: some View {
         Rectangle()
             .fill(design.palette.hairline.swiftUIColor)
             .frame(height: design.palette.hairlineThickness)
+            .launcherDesignInspection(
+                id: inspectionID,
+                title: "Divider",
+                paths: ["design.palette.hairline", "design.palette.hairlineThickness"]
+            )
     }
 }
 
@@ -667,10 +988,10 @@ private struct HintFooter: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Hairline()
+            Hairline(inspectionID: "footer-divider")
             HStack(spacing: design.footer.spacing) {
-                ForEach(hints, id: \.self) { hint in
-                    HintBadge(hint: hint)
+                ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
+                    HintBadge(hint: hint, inspectionID: "footer-badge-\(index)")
                 }
                 Spacer(minLength: design.footer.minimumSpacer)
                 if warningCount > 0 {
@@ -679,18 +1000,39 @@ private struct HintFooter: View {
                             .font(design.footer.warning.iconStyle.swiftUIFont)
                         Text("\(warningCount) config warning\(warningCount == 1 ? "" : "s")")
                             .font(design.footer.warning.textStyle.swiftUIFont)
+                            .launcherDesignInspection(
+                                id: "footer-warning-text",
+                                title: "Configuration Warning Text",
+                                paths: ["design.footer.warning.textStyle", "design.palette.warning"]
+                            )
                     }
                     .foregroundStyle(design.palette.warning.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "footer-warning",
+                        title: "Configuration Warning Layout",
+                        paths: ["design.footer.warning.spacing"]
+                    )
                 }
             }
             .padding(.horizontal, design.footer.horizontalPadding)
             .frame(height: design.footer.height)
+            .launcherDesignInspection(
+                id: "footer-layout",
+                title: "Hint Footer Layout",
+                paths: [
+                    "design.footer.height",
+                    "design.footer.horizontalPadding",
+                    "design.footer.spacing",
+                    "design.footer.minimumSpacer"
+                ]
+            )
         }
     }
 }
 
 private struct HintBadge: View {
     let hint: String
+    let inspectionID: String
     @Environment(\.launcherDesign) private var design
 
     var body: some View {
@@ -706,12 +1048,34 @@ private struct HintBadge: View {
                     RoundedRectangle(cornerRadius: badge.keyCornerRadius, style: .continuous)
                         .fill(design.palette.hintKeyFill.swiftUIColor)
                 )
+                .launcherDesignInspection(
+                    id: "\(inspectionID)-key",
+                    title: "Hint Badge Key: \(parts.first ?? hint)",
+                    paths: [
+                        "design.footer.badge.keyHorizontalPadding",
+                        "design.footer.badge.keyVerticalPadding",
+                        "design.footer.badge.keyCornerRadius",
+                        "design.footer.badge.keyStyle",
+                        "design.palette.hintKey",
+                        "design.palette.hintKeyFill"
+                    ]
+                )
             if parts.count > 1 {
                 Text(parts[1])
                     .font(badge.textStyle.swiftUIFont)
                     .foregroundStyle(design.palette.hintText.swiftUIColor)
+                    .launcherDesignInspection(
+                        id: "\(inspectionID)-text",
+                        title: "Hint Badge Text: \(parts[1])",
+                        paths: ["design.footer.badge.textStyle", "design.palette.hintText"]
+                    )
             }
         }
+        .launcherDesignInspection(
+            id: inspectionID,
+            title: "Hint Badge",
+            paths: ["design.footer.badge.spacing"]
+        )
     }
 }
 

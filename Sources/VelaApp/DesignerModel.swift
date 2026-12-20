@@ -7,8 +7,11 @@ import VelaCore
 @MainActor
 final class DesignerModel: ObservableObject {
     @Published private(set) var config: Config
-    @Published var scene: DesignLabScene = .search
+    @Published var scene: DesignLabScene = .search {
+        didSet { inspectionSelection = nil }
+    }
     @Published var fieldFilter = ""
+    @Published private(set) var inspectionSelection: LauncherDesignInspectionTarget?
 
     @Published private(set) var warnings: [ConfigWarning]
     @Published private(set) var statusMessage: String?
@@ -56,6 +59,15 @@ final class DesignerModel: ObservableObject {
 
     func value(for field: DesignEditField) -> DesignEditValue {
         field.value(in: config.design)
+    }
+
+    func inspect(_ target: LauncherDesignInspectionTarget) {
+        fieldFilter = ""
+        inspectionSelection = target
+    }
+
+    func clearInspection() {
+        inspectionSelection = nil
     }
 
     /// Applies a descriptor value only when the core editor accepts it. Invalid intermediate text

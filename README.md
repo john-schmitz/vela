@@ -378,7 +378,7 @@ The 20-variant sample set is `design/design-variants-20.json`. Render it with `m
 make designer
 ```
 
-The designer shows the real launcher renderer beside editable controls for General settings, custom commands, disabled commands, every visual design token, and per-command style overrides. Switch between the search, argument, and onboarding scenes to inspect parts of the design that do not appear in the default launcher. Use the inspector filter to find a setting by its JSON path.
+The designer shows the real launcher renderer beside editable controls for General settings, custom commands, disabled commands, every visual design token, and per-command style overrides. Switch between the search, argument, and onboarding scenes to inspect parts of the design that do not appear in the default launcher. Use the inspector filter to find a setting by its JSON path, or click **Inspect** above the preview and then click a text or layout element to show only the config values that affect it. Hover outlines identify the clickable region, and **Clear** returns to the full inspector.
 
 Edits update the preview immediately but do not write the config automatically. **Save** writes `~/Library/Application Support/Vela/config.json` atomically; **Revert** restores the last saved draft, and **Reload** discards the draft and reads the file again. If the loaded file had warnings, Save preserves its untouched contents in `config.json.bak` before writing the sanitized config. After saving, choose **Reload Config** in the running Vela app to apply the changes there.
 
@@ -472,10 +472,12 @@ This machine's system Command Line Tools have a broken SwiftPM manifest library 
 
 The local toolchain and the system linker make the release link step print `warning: input verification failed` notes for object files. The build still completes, `make smoke` launches the bundle and checks its windows, and debug builds have no warnings. Reinstalling the system Command Line Tools removes the notes.
 
-The package has two targets:
+The package has two source targets and two test targets:
 
 - `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
 - `VelaApp` is the executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config files, and the SwiftUI views.
+- `VelaCoreTests` covers the pure core, including exhaustive design-schema editing and codec round-trips.
+- `VelaAppTests` covers app-level behavior such as Designer preview hit testing.
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 
