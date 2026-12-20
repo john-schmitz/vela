@@ -18,6 +18,12 @@
 !Tests/
 !Tests/**
 
+# Vela's project-local verification instructions.
+!.agents/
+!.agents/skills/
+!.agents/skills/verify-vela/
+!.agents/skills/verify-vela/**
+
 # Design variant data used by design-lab.
 !design/
 design/**
