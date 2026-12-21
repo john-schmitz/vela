@@ -23,7 +23,7 @@ WORK="$OUT/.work"
 APP="$PWD/dist/VelaDesignLab.app"
 LAB_BUNDLE_ID="dev.john.vela.designlab"
 LAB_OWNER="VelaDesignLab"
-LAB_EXEC_PATTERN='dist/VelaDesignLab.app/Contents/MacOS/Vela'
+LAB_EXEC_PATTERN='dist/VelaDesignLab.app/Contents/MacOS/VelaDesigner'
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 OPEN_PID=""
@@ -55,16 +55,16 @@ stop_lab
 rm -rf "$OUT" "$APP"
 mkdir -p "$OUT" "$WORK"
 
-if ! make app VELA_SWIFT="$SWIFT" >"$OUT/build.log" 2>&1; then
-  echo "FAIL: make app failed" >&2
+if ! make designer-app VELA_SWIFT="$SWIFT" >"$OUT/build.log" 2>&1; then
+  echo "FAIL: make designer-app failed" >&2
   cat "$OUT/build.log" >&2
   exit 1
 fi
-codesign --verify --strict "$PWD/dist/Vela.app"
+codesign --verify --strict "$PWD/dist/VelaDesigner.app"
 
 "$SWIFTC" -sdk "$SDK" Scripts/window-probe.swift -o "$WORK/window-probe"
 
-ditto "$PWD/dist/Vela.app" "$APP"
+ditto "$PWD/dist/VelaDesigner.app" "$APP"
 PLIST="$APP/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$LAB_BUNDLE_ID" "$PLIST"
 plutil -replace CFBundleName -string "$LAB_OWNER" "$PLIST"

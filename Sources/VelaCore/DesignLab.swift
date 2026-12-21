@@ -212,8 +212,11 @@ public enum DesignLabScenes {
         }
     }
 
-    public static func view(for scene: DesignLabScene) -> LauncherView {
-        var state = VelaState()
+    public static func view(
+        for scene: DesignLabScene,
+        config: Config = .default
+    ) -> LauncherView {
+        var state = VelaState(load: ConfigLoad(config: config, warnings: []))
         let now = ContinuousClock.now
         var lastPresented: LauncherView?
         switch scene {

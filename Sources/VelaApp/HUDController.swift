@@ -2,6 +2,7 @@ import AppKit
 import QuartzCore
 import SwiftUI
 import VelaCore
+import VelaLauncherUI
 
 final class HUDPanel: NSPanel {
     override var canBecomeKey: Bool { false }

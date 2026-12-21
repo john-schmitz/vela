@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 import VelaCore
+import VelaLauncherUI
 
 private struct DesignLabFailure: LocalizedError {
     let message: String
