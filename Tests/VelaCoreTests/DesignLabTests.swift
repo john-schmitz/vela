@@ -10,8 +10,25 @@ private func decodePlan(_ json: String) -> DesignLabDecodeResult {
 @Suite("Design lab")
 struct DesignLabTests {
     @Test func sceneCasesAndRawValues() {
-        #expect(DesignLabScene.allCases == [.search, .argument, .onboarding])
-        #expect(DesignLabScene.allCases.map(\.rawValue) == ["search", "argument", "onboarding"])
+        #expect(DesignLabScene.allCases == [.defaultLauncher, .search, .argument, .onboarding])
+        #expect(DesignLabScene.allCases.map(\.rawValue) == ["default", "search", "argument", "onboarding"])
+    }
+
+    @Test func defaultLauncherSceneBuildsEmptyQueryView() throws {
+        let view = DesignLabScenes.view(for: .defaultLauncher)
+        #expect(view.display == DisplayID(1))
+        guard case .search(let search) = view.content else {
+            Issue.record("expected default launcher to be a search view, got \(view.content)")
+            return
+        }
+        #expect(search.query.isEmpty)
+        #expect(!search.sections.isEmpty)
+        #expect(search.sections.first?.title == "Window")
+        #expect(search.selected != nil)
+        #expect(search.emptyMessage == nil)
+        #expect(search.hints == ["↑↓ Navigate", "↵ Run", "esc Close"])
+        #expect(DesignLabScenes.view(for: .defaultLauncher) == view)
+        #expect(DesignLabScenes.view(for: .search) != view)
     }
 
     @Test func planDecodesValidVariantsAndStoresDesignWarningsOnVariant() throws {

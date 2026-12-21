@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 public enum DesignLabScene: String, CaseIterable, Equatable, Sendable {
-    case search, argument, onboarding
+    case defaultLauncher = "default", search, argument, onboarding
 }
 
 public struct DesignLabVariant: Equatable, Sendable {
@@ -220,6 +220,8 @@ public enum DesignLabScenes {
         let now = ContinuousClock.now
         var lastPresented: LauncherView?
         switch scene {
+        case .defaultLauncher:
+            send(.hotkeyPressed(Fixture.grantedProbe), to: &state, now: now, lastPresented: &lastPresented)
         case .search:
             send(.hotkeyPressed(Fixture.grantedProbe), to: &state, now: now, lastPresented: &lastPresented)
             send(.queryChanged("left"), to: &state, now: now, lastPresented: &lastPresented)

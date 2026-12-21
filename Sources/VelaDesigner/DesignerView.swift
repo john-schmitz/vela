@@ -1049,7 +1049,7 @@ private struct DesignerLivePreview: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 240)
+                .frame(width: 300)
             }
             .padding(.horizontal, 18)
             .frame(height: 54)

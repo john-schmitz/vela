@@ -8,7 +8,7 @@ import VelaLauncherUI
 @MainActor
 final class DesignerModel: ObservableObject {
     @Published private(set) var config: Config
-    @Published var scene: DesignLabScene = .search {
+    @Published var scene: DesignLabScene = .defaultLauncher {
         didSet { inspectionSelection = nil }
     }
     @Published var fieldFilter = ""

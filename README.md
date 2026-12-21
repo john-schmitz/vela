@@ -330,7 +330,7 @@ make design-lab VARIANTS=path/to/variants.json
 ./Scripts/design-lab.sh path/to/variants.json
 ```
 
-A variant file is a JSON array of 1 to 24 objects. Each object has a required unique `name` of at most 80 characters, an optional `scene` (`search`, `argument`, or `onboarding`; the default is `search`), and an optional partial `design` object using the same shape as `config.json`:
+A variant file is a JSON array of 1 to 24 objects. Each object has a required unique `name` of at most 80 characters, an optional `scene` (`default`, `search`, `argument`, or `onboarding`; the default is `search`), and an optional partial `design` object using the same shape as `config.json`:
 
 ```json
 [
@@ -378,7 +378,7 @@ The 20-variant sample set is `design/design-variants-20.json`. Render it with `m
 make designer
 ```
 
-The designer shows the real launcher renderer beside editable controls for General settings, custom commands, disabled commands, every visual design token, and per-command style overrides. Switch between the search, argument, and onboarding scenes to inspect parts of the design that do not appear in the default launcher. Use the inspector filter to find a setting by its JSON path, or click **Inspect** above the preview and then click a text or layout element to show only the config values that affect it. Hover outlines identify the clickable region, and **Clear** returns to the full inspector.
+The designer shows the real launcher renderer beside editable controls for General settings, custom commands, disabled commands, every visual design token, and per-command style overrides. Switch between the default launcher (empty query), search, argument, and onboarding scenes to inspect parts of the design that do not appear in the default launcher. Use the inspector filter to find a setting by its JSON path, or click **Inspect** above the preview and then click a text or layout element to show only the config values that affect it. Hover outlines identify the clickable region, and **Clear** returns to the full inspector.
 
 Edits update the preview immediately but do not write the config automatically. **Save** writes `~/Library/Application Support/Vela/config.json` atomically; **Revert** restores the last saved draft, and **Reload** discards the draft and reads the file again. If the loaded file had warnings, Save preserves its untouched contents in `config.json.bak` before writing the sanitized config. After saving, choose **Reload Config** in the running Vela app to apply the changes there.
 
