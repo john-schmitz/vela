@@ -1043,7 +1043,7 @@ private struct DesignerLivePreview: View {
                 .accessibilityLabel(isInspecting ? "Turn off Inspect mode" : "Inspect preview elements")
                 .help(isInspecting ? "Turn off Inspect mode" : "Click preview elements to find their config values")
                 Picker("Scene", selection: $model.scene) {
-                    ForEach(DesignLabScene.allCases, id: \.self) { scene in
+                    ForEach(DesignerScene.allCases, id: \.self) { scene in
                         Text(DesignerText.title(scene.rawValue)).tag(scene)
                     }
                 }

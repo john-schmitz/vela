@@ -1,6 +1,6 @@
 VELA_SWIFT ?= $(shell if [ -x "$$HOME/.local/share/vela-toolchain/usr/bin/swift" ]; then echo "$$HOME/.local/share/vela-toolchain/usr/bin/swift"; else command -v swift; fi)
 
-.PHONY: help build test app designer-app designer install install-designer run smoke design-lab clean
+.PHONY: help build test app designer-app designer install install-designer run smoke clean
 .DEFAULT_GOAL := help
 
 help:
@@ -14,7 +14,6 @@ help:
 	@echo "  make install-designer Build VelaDesigner.app and copy it to /Applications/VelaDesigner.app"
 	@echo "  make run              Build Vela.app and open it"
 	@echo "  make smoke            Build, launch in preview mode, probe panel and HUD windows, capture screenshots"
-	@echo "  make design-lab       Render named design variants to dist/design/ (VARIANTS=path overrides sample)"
 	@echo "  make clean            Remove .build and dist/"
 
 build:
@@ -49,8 +48,6 @@ designer: designer-app
 smoke:
 	VELA_SWIFT="$(VELA_SWIFT)" ./Scripts/verify-ui.sh
 
-design-lab:
-	VELA_SWIFT="$(VELA_SWIFT)" ./Scripts/design-lab.sh $(if $(VARIANTS),$(VARIANTS),design/design-variants.json)
 
 clean:
 	rm -rf .build dist

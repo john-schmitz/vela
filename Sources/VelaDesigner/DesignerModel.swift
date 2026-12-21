@@ -8,7 +8,7 @@ import VelaLauncherUI
 @MainActor
 final class DesignerModel: ObservableObject {
     @Published private(set) var config: Config
-    @Published var scene: DesignLabScene = .defaultLauncher {
+    @Published var scene: DesignerScene = .defaultLauncher {
         didSet { inspectionSelection = nil }
     }
     @Published var fieldFilter = ""
@@ -47,7 +47,7 @@ final class DesignerModel: ObservableObject {
 
     /// A real launcher snapshot, including the current custom and disabled commands.
     var launcherView: LauncherView {
-        DesignLabScenes.view(for: scene, config: config)
+        DesignerScenes.view(for: scene, config: config)
     }
 
     func setHotkey(_ preset: HotkeyPreset) {

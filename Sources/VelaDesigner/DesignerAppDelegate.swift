@@ -4,7 +4,6 @@ import AppKit
 final class DesignerAppDelegate: NSObject, NSApplicationDelegate {
     private let options: DesignerLaunchOptions
     private var designerController: DesignerController?
-    private var designLabController: DesignLabController?
 
     init(options: DesignerLaunchOptions) {
         self.options = options
@@ -12,10 +11,6 @@ final class DesignerAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        if options.isDesignLab {
-            runDesignLab()
-            return
-        }
         if let other = otherRunningInstance() {
             _ = other.activate(options: [.activateAllWindows])
             exit(0)
@@ -32,24 +27,6 @@ final class DesignerAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         designerController?.shutdown()
-    }
-
-    private func runDesignLab() {
-        if let error = options.designLabError {
-            print("design-lab: \(error)")
-            exit(2)
-        }
-        guard let lab = options.designLab else { return }
-        let controller = DesignLabController(
-            inputURL: lab.inputURL,
-            workURL: lab.workURL,
-            outputURL: lab.outputURL
-        )
-        designLabController = controller
-        Task { @MainActor in
-            let code = await controller.run()
-            exit(code)
-        }
     }
 
     private func otherRunningInstance() -> NSRunningApplication? {

@@ -17,6 +17,7 @@ let package = Package(
         .executableTarget(name: "VelaDesigner", dependencies: ["VelaCore", "VelaLauncherUI"]),
         .testTarget(name: "VelaCoreTests", dependencies: ["VelaCore"]),
         .testTarget(name: "VelaLauncherUITests", dependencies: ["VelaLauncherUI"]),
+        .testTarget(name: "VelaDesignerTests", dependencies: ["VelaDesigner", "VelaCore"]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -320,56 +320,6 @@ The remaining design groups are `search`, `footer`, `argument`, `onboarding`, an
 
 If a token has an invalid value, Vela uses that token's default and warns with its exact path, such as `design.panel.width`. Other tokens in the same file still apply. Unknown keys also warn and are ignored. Warnings appear in Settings and increase the launcher footer warning count. Choose **Reload Config** from the menu bar or Settings to apply an edited file. The launcher resizes, repositions, and restyles through the normal config transaction. Saving from Settings writes only tokens that differ from defaults, so a file without a `design` object stays that way.
 
-## Design lab
-
-Use the design lab to render several named JSON design values side by side. The default variant file is `design/design-variants.json`:
-
-```sh
-make design-lab
-make design-lab VARIANTS=path/to/variants.json
-./Scripts/design-lab.sh path/to/variants.json
-```
-
-A variant file is a JSON array of 1 to 24 objects. Each object has a required unique `name` of at most 80 characters, an optional `scene` (`default`, `search`, `argument`, or `onboarding`; the default is `search`), and an optional partial `design` object using the same shape as `config.json`:
-
-```json
-[
-  {
-    "name": "baseline",
-    "scene": "search",
-    "design": {}
-  },
-  {
-    "name": "compact-amber",
-    "scene": "search",
-    "design": {
-      "panel": { "width": 580, "height": 372, "cornerRadius": 26 },
-      "palette": { "selectionFill": [1, 0.72, 0.26, 0.22] }
-    }
-  },
-  {
-    "name": "onboarding-coral",
-    "scene": "onboarding",
-    "design": {
-      "onboarding": {
-        "buttonShape": "rounded",
-        "primaryGradient": { "start": "#FF7A59FF", "end": "#E5484DFF" }
-      }
-    }
-  }
-]
-```
-
-The command builds the separate design playground executable once, re-signs an isolated `dist/VelaDesignLab.app` bundle with bundle ID `dev.john.vela.designlab`, and renders every variant through the shared real launcher panel over a dark backdrop. It never builds or copies the actual Vela app. For each variant it checks that the panel window bounds match the resolved `panel.width` and `panel.height`, captures the window with `screencapture`, and writes:
-
-- `dist/design/<slug>.png` for each variant.
-- `dist/design/contact-sheet.png` with labeled captures in variant order.
-- `dist/design/manifest.json` with each variant's file, scene, resolved size, and warning paths.
-
-The script prints the variant report and warning paths when it finishes. Invalid design tokens still render with their fallback values and appear as warnings in the report, manifest, and contact-sheet detail line. The lab needs a graphical session and Screen Recording permission for the shell that runs `screencapture`, the same requirement as `make smoke`. It does not need Accessibility permission, does not register hotkeys, and never reads or writes your real config file or touches the installed app.
-
-The 20-variant sample set is `design/design-variants-20.json`. Render it with `make design-lab VARIANTS=design/design-variants-20.json`.
-
 ## Designer app
 
 `VelaDesigner.app` is the design playground's companion editor for the complete Vela config. It is built from its own `VelaDesigner` executable target, separate from `Vela.app`, and reuses only the shared launcher renderer in `VelaLauncherUI`. Build and open it with:
@@ -385,7 +335,7 @@ Edits update the preview immediately but do not write the config automatically. 
 The designer has the separate bundle ID `dev.john.vela.designer`, so it can run while Vela is open. It does not register a global hotkey, request Accessibility access, handle `vela://` links, or execute launcher results. `make install` installs only Vela; use `make install-designer` if you also want the playground in `/Applications`. To experiment without changing your real config, open it with an alternate file:
 
 ```sh
-open -n dist/VelaDesigner.app --args --config "$PWD/design/scratch-config.json"
+open -n dist/VelaDesigner.app --args --config "$PWD/scratch-config.json"
 ```
 
 ## Deeplinks
@@ -464,7 +414,6 @@ make install          # build Vela.app, copy it to /Applications, and add it as 
 make install-designer # build VelaDesigner.app and copy it to /Applications
 make run              # build and open dist/Vela.app
 make smoke            # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
-make design-lab       # render design/design-variants.json to PNGs and a contact sheet in dist/design/
 make clean            # remove build products and dist/
 ```
 
@@ -474,14 +423,15 @@ This machine's system Command Line Tools have a broken SwiftPM manifest library 
 
 The local toolchain and the system linker make the release link step print `warning: input verification failed` notes for object files. The build still completes, `make smoke` launches the bundle and checks its windows, and debug builds have no warnings. Reinstalling the system Command Line Tools removes the notes.
 
-The package has four source targets and two test targets:
+The package has four source targets and three test targets:
 
-- `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, config file persistence, design editing, design-lab scenes, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
+- `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, config file persistence, design editing, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
 - `VelaLauncherUI` is the shared launcher presentation layer used by both executables. It owns the real `LauncherPanelView` renderer, SwiftUI design bindings, panel controller, screen geometry, and the design inspection metadata/hit testing used by the playground.
-- `VelaApp` is the actual Vela executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config actions, Settings, HUD, and the status bar. It has no designer or design-lab code paths.
-- `VelaDesigner` is the design playground executable. It owns the live designer window and model, the custom-command editor, and the design lab renderer mode. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
+- `VelaApp` is the actual Vela executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config actions, Settings, HUD, and the status bar. It has no designer code paths.
+- `VelaDesigner` is the design playground executable. It owns the live designer window and model, the custom-command editor, and the preview scenes. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
 - `VelaCoreTests` covers the pure core, including exhaustive design-schema editing and codec round-trips.
 - `VelaLauncherUITests` covers renderer-level playground behavior such as inspection target hit testing.
+- `VelaDesignerTests` covers the designer's preview scenes.
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 

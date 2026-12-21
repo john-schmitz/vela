@@ -154,34 +154,6 @@ struct DesignEditingTests {
         #expect(floatColor.alpha == Double(Float(0.8)))
     }
 
-    @Test func searchSceneUsesCustomAndDisabledCommandsFromConfig() throws {
-        let custom = CustomCommand(
-            id: try #require(CommandID("left-custom-preview")),
-            title: "Left Custom Preview",
-            frame: CustomFrame(
-                x: .fraction(0, offset: 0),
-                y: .fraction(0, offset: 0),
-                width: .pixels(400),
-                height: .pixels(300)
-            )
-        )
-        let config = Config(customCommands: [custom], disabledCommands: [.leftHalf])
-
-        let defaultView = DesignLabScenes.view(for: .search)
-        let configuredView = DesignLabScenes.view(for: .search, config: config)
-        let defaultSearch = try searchContent(defaultView)
-        let configuredSearch = try searchContent(configuredView)
-        let defaultIDs = defaultSearch.sections.flatMap(\.rows).map(\.id)
-        let configuredRows = configuredSearch.sections.flatMap(\.rows)
-        let configuredIDs = configuredRows.map(\.id)
-
-        #expect(defaultIDs.contains(.command(.leftHalf)))
-        #expect(!defaultIDs.contains(.command(custom.id)))
-        #expect(!configuredIDs.contains(.command(.leftHalf)))
-        #expect(configuredIDs.contains(.command(custom.id)))
-        #expect(configuredRows.contains { $0.title == custom.title })
-    }
-
     private func replacementValue(for field: DesignEditField, in design: LauncherDesign) throws -> DesignEditValue {
         switch (field.kind, field.value(in: design)) {
         case (.number(let range), .number(let current)):
@@ -202,13 +174,4 @@ struct DesignEditingTests {
         }
     }
 
-    private func searchContent(_ view: LauncherView) throws -> SearchView {
-        guard case .search(let search) = view.content else {
-            Issue.record("expected search content, got \(view.content)")
-            throw SearchContentError()
-        }
-        return search
-    }
-
-    private struct SearchContentError: Error {}
 }
