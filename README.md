@@ -405,8 +405,11 @@ These Spotlight features are also out of scope:
 ## Development
 
 ```sh
-make test             # run the VelaCore and VelaLauncherUI Swift Testing suites
+make test             # run all Swift Testing suites
 make build            # debug build of the package
+make profile          # measure release-mode core workloads
+make profile-baseline # record a known-good local performance baseline
+make profile-check    # fail when a workload regresses beyond its tolerance
 make app              # release build, Vela.app assembly, ad-hoc codesign into dist/
 make designer-app     # release build, VelaDesigner.app assembly, ad-hoc codesign into dist/
 make designer         # build and open dist/VelaDesigner.app
@@ -419,19 +422,35 @@ make clean            # remove build products and dist/
 
 `make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed and an isolated config file at `dist/verify/preview-config.json`, skips hotkey registration in that copy, addresses links to that copy only, captures screenshots for window-command, application, calculator, file-search option, file-search mode, web-search, setting, Finder, Shut Down, Lock, and HUD states in `dist/verify/`, quits only the preview process, and unregisters the preview bundle from LaunchServices so `vela://` links continue to open your installed app. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders. Because smoke uses its own config file, the 680×420 assertion still checks the default design after you customize your own config.
 
+### Performance regression checks
+
+`VelaProfiler` measures deterministic, I/O-free `VelaCore` workloads for command search, config encoding/decoding, calculator evaluation, and geometry resolution. It runs in release mode, discards warm-up runs, and records median, minimum, and p90 timings in JSON. The regression check compares medians and exits nonzero when any workload is more than 20% slower than its baseline.
+
+Record a baseline on a known-good commit, then check it after making changes:
+
+```sh
+make profile-baseline
+# Make and save the changes to measure.
+make profile-check
+```
+
+Reports stay in the ignored `dist/profile/` directory. Compare reports from the same machine, preferably with other heavy processes stopped and a consistent power/thermal state. Use `make profile` for measurements without a pass/fail comparison. Override `PROFILE_SAMPLES`, `PROFILE_ITERATIONS`, or `PROFILE_TOLERANCE` when needed; for example, `PROFILE_SAMPLES=31 PROFILE_TOLERANCE=0.15 make profile-check`. Sample count may differ between reports, but changing iterations or a workload's checksum requires intentionally recording a new baseline.
+
 This machine's system Command Line Tools have a broken SwiftPM manifest library and no XCTest. A working Swift 6.1.2 toolchain is installed at `~/.local/share/vela-toolchain`. The Makefile and build script use `VELA_SWIFT` if set, then that local toolchain, then `swift` from `PATH`. On a healthy Mac with Xcode or current Command Line Tools, plain `swift` works. Tests use Swift Testing, which ships with the Swift 6 toolchain.
 
 The local toolchain and the system linker make the release link step print `warning: input verification failed` notes for object files. The build still completes, `make smoke` launches the bundle and checks its windows, and debug builds have no warnings. Reinstalling the system Command Line Tools removes the notes.
 
-The package has four source targets and three test targets:
+The package has five source targets and four test targets:
 
 - `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, config file persistence, design editing, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
 - `VelaLauncherUI` is the shared launcher presentation layer used by both executables. It owns the real `LauncherPanelView` renderer, SwiftUI design bindings, panel controller, screen geometry, and the design inspection metadata/hit testing used by the playground.
 - `VelaApp` is the actual Vela executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config actions, Settings, HUD, and the status bar. It has no designer code paths.
 - `VelaDesigner` is the design playground executable. It owns the live designer window and model, the custom-command editor, and the preview scenes. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
+- `VelaProfiler` is the release-mode performance regression executable. It benchmarks the pure core and compares JSON reports without changing application state or reading user configuration.
 - `VelaCoreTests` covers the pure core, including exhaustive design-schema editing and codec round-trips.
 - `VelaLauncherUITests` covers renderer-level playground behavior such as inspection target hit testing.
 - `VelaDesignerTests` covers the designer's preview scenes.
+- `VelaProfilerTests` covers timing statistics, report persistence, and regression-detection rules.
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 
