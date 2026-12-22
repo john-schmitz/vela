@@ -25,6 +25,7 @@ CONFIG="$SCRATCH/config.json"
 PROBE="$SCRATCH/window-probe"
 PID_FILE="$SCRATCH/pid"
 HASH_FILE="$SCRATCH/executable.sha256"
+DRIVEN_FILE="$SCRATCH/driven"
 DIST_APP="$ROOT/dist/Vela.app"
 BACKUP_APP="$SCRATCH/original-Vela.app"
 DIST_APP_STATE="$SCRATCH/dist-app-state"
@@ -159,6 +160,37 @@ doctor() {
   echo "PASS: Vela preview PID $pid, bundle $bundle_id, signature, executable hash, and isolated config are valid"
 }
 
+start_preview() {
+  local attempt pid alive
+  rm -f "$PID_FILE"
+  for attempt in 1 2 3; do
+    open -n "$APP" --args --ui-test --config "$CONFIG"
+    pid=""
+    for _ in $(seq 1 50); do
+      pid="$(find_app_pids | head -n 1 || true)"
+      [[ -n "$pid" ]] && break
+      sleep 0.1
+    done
+    if [[ -n "$pid" ]]; then
+      alive=1
+      for _ in $(seq 1 5); do
+        sleep 0.1
+        if ! process_matches "$pid" || ! kill -0 "$pid" 2>/dev/null; then
+          alive=0
+          break
+        fi
+      done
+      if [[ "$alive" == 1 ]]; then
+        printf '%s\n' "$pid" >"$PID_FILE"
+        return 0
+      fi
+    fi
+    sleep 0.2
+  done
+  echo "error: preview process did not start" >&2
+  return 1
+}
+
 launch() {
   mkdir -p "$BASE" "$RUN_DIR"
   [[ ! -e "$SCRATCH" ]] || {
@@ -206,18 +238,8 @@ launch() {
   "$swiftc" -sdk "$sdk" "$ROOT/Scripts/window-probe.swift" -o "$PROBE"
   shasum -a 256 "$BIN" | awk '{print $1}' >"$HASH_FILE"
 
-  open -n "$APP" --args --ui-test --config "$CONFIG"
-  pid=""
-  for _ in $(seq 1 50); do
-    pid="$(find_app_pids | head -n 1 || true)"
-    [[ -n "$pid" ]] && break
-    sleep 0.1
-  done
-  [[ -n "$pid" ]] || {
-    echo "error: preview process did not start" >&2
-    return 1
-  }
-  printf '%s\n' "$pid" >"$PID_FILE"
+  start_preview
+  pid="$(cat "$PID_FILE")"
   echo "READY: Vela preview PID $pid at $APP"
   trap - EXIT
 }
@@ -238,7 +260,13 @@ drive() {
     echo "error: evidence already exists: $RUN_DIR/$capture_name.png" >&2
     return 1
   }
+  if [[ -f "$DRIVEN_FILE" ]]; then
+    stop_run_process
+    sleep 0.2
+    start_preview
+  fi
   doctor "$RUN_ID"
+  : >"$DRIVEN_FILE"
   url="vela://launcher?query=$query"
   printf 'ACTION: open -a "%s" "%s"\n' "$APP" "$url"
   open -a "$APP" "$url"

@@ -15,6 +15,7 @@ Read this index before driving Vela, then use the matching feature file. The map
 
 - Use the exact helper commands in each feature file and inspect the resulting capture.
 - The helper opens URLs using `open -a` with the run-specific app path and checks the owner name and panel bounds with `Scripts/window-probe.swift`.
+- Vela leaves an open launcher unchanged when it receives another launcher deeplink. Before each drive after the first in the same run, the helper stops the recorded preview and starts a fresh preview with the same isolated bundle and config. Use a unique `CAPTURE_NAME` for every drive.
 - Capture the action and resulting UI in the same run transcript. For state-changing actions, add a read-only check of the side effect and restore only run-created state.
 - Do not infer keyboard-shortcut, command-submission, system-action, or file-open coverage from a screenshot of a deeplink result.
 - If an entry point requires real Accessibility permission or changes a live window or system setting, use a disposable target and report any unmet precondition.
