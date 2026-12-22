@@ -17,6 +17,8 @@
 !Sources/**
 !Tests/
 !Tests/**
+!Perf/
+!Perf/**
 
 
 # Local junk inside allowed directories.
