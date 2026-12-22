@@ -6,12 +6,18 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "VelaCore", targets: ["VelaCore"]),
+        .library(name: "VelaLauncherUI", targets: ["VelaLauncherUI"]),
         .executable(name: "Vela", targets: ["VelaApp"]),
+        .executable(name: "VelaDesigner", targets: ["VelaDesigner"]),
     ],
     targets: [
         .target(name: "VelaCore"),
-        .executableTarget(name: "VelaApp", dependencies: ["VelaCore"]),
+        .target(name: "VelaLauncherUI", dependencies: ["VelaCore"]),
+        .executableTarget(name: "VelaApp", dependencies: ["VelaCore", "VelaLauncherUI"]),
+        .executableTarget(name: "VelaDesigner", dependencies: ["VelaCore", "VelaLauncherUI"]),
         .testTarget(name: "VelaCoreTests", dependencies: ["VelaCore"]),
+        .testTarget(name: "VelaLauncherUITests", dependencies: ["VelaLauncherUI"]),
+        .testTarget(name: "VelaDesignerTests", dependencies: ["VelaDesigner", "VelaCore"]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -1,15 +1,13 @@
-import AppKit
 import Foundation
-import VelaCore
 
 /// Owns the on-disk location and I/O for `config.json`. Every method runs on the main actor.
 @MainActor
-final class ConfigStore {
-    let directoryURL: URL
-    let fileURL: URL
-    let backupURL: URL
+public final class ConfigStore {
+    public let directoryURL: URL
+    public let fileURL: URL
+    public let backupURL: URL
 
-    init(fileURL: URL? = nil) {
+    public init(fileURL: URL? = nil) {
         let resolved: URL
         if let fileURL {
             resolved = fileURL
@@ -29,13 +27,13 @@ final class ConfigStore {
         )
     }
 
-    var displayPath: String {
+    public var displayPath: String {
         (fileURL.path as NSString).abbreviatingWithTildeInPath
     }
 
     /// Creates the directory and a default config when the file is missing, then decodes whatever is on disk.
     /// An unreadable or non-object file yields defaults plus warnings and is never overwritten.
-    func loadOrCreateDefault() -> (load: ConfigLoad, created: Bool) {
+    public func loadOrCreateDefault() -> (load: ConfigLoad, created: Bool) {
         let fileManager = FileManager.default
         var created = false
         if !fileManager.fileExists(atPath: fileURL.path) {
@@ -59,13 +57,13 @@ final class ConfigStore {
         return (ConfigLoad(config: decoded.config ?? .default, warnings: decoded.warnings), created)
     }
 
-    func read() -> Data? {
+    public func read() -> Data? {
         try? Data(contentsOf: fileURL)
     }
 
     /// Preserves the untouched file before a Settings save rewrites content that decoding skipped
     /// or ignored. Returns nil on success (or when there is no file to back up).
-    func backupBeforeSanitizedWrite() -> ConfigApplyError? {
+    public func backupBeforeSanitizedWrite() -> ConfigApplyError? {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
         do {
@@ -78,7 +76,7 @@ final class ConfigStore {
     }
 
     /// Atomically writes the encoded config. Returns nil on success or the error to surface.
-    func write(_ config: Config) -> ConfigApplyError? {
+    public func write(_ config: Config) -> ConfigApplyError? {
         let data = ConfigCodec.encode(config)
         guard !data.isEmpty else {
             return .writeFailed("The config couldn't be encoded.")
@@ -90,9 +88,5 @@ final class ConfigStore {
         } catch {
             return .writeFailed(error.localizedDescription)
         }
-    }
-
-    func reveal() {
-        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
     }
 }
