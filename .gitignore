@@ -18,6 +18,11 @@
 !Tests/
 !Tests/**
 
+# Vela's project-local verification instructions.
+!.agents/
+!.agents/skills/
+!.agents/skills/verify-vela/
+!.agents/skills/verify-vela/**
 
 # Local junk inside allowed directories.
 .DS_Store
