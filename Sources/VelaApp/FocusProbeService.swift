@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import VelaCore
+import VelaLauncherUI
 
 struct CapturedWindow {
     let snapshot: TargetSnapshot

@@ -7,8 +7,8 @@ final class LauncherPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-final class ClearHostingView<Content: View>: NSHostingView<Content> {
-    override var isOpaque: Bool { false }
+public final class ClearHostingView<Content: View>: NSHostingView<Content> {
+    public override var isOpaque: Bool { false }
 }
 
 /// Local event monitors always run on the main thread, so the event can cross into
@@ -23,7 +23,7 @@ private final class EventBox: @unchecked Sendable {
 
 /// Owns the floating launcher panel. It only renders `LauncherView` snapshots and forwards input.
 @MainActor
-final class LauncherPanelController: NSObject, NSWindowDelegate {
+public final class LauncherPanelController: NSObject, NSWindowDelegate {
     private let panel: LauncherPanel
     private let container: NSView
     private let effectView: NSVisualEffectView
@@ -33,7 +33,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private var isDismissingProgrammatically = false
 
-    init(send: @escaping (VelaEvent) -> Void, recheck: @escaping () -> Void) {
+    public init(send: @escaping (VelaEvent) -> Void, recheck: @escaping () -> Void) {
         self.send = send
         self.recheck = recheck
         let panelDesign = LauncherDesign.default.panel
@@ -53,11 +53,11 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
         configurePanel()
     }
 
-    var isVisible: Bool { panel.isVisible }
-    var isKeyWindow: Bool { panel.isKeyWindow }
-    var windowNumber: Int { panel.windowNumber }
+    public var isVisible: Bool { panel.isVisible }
+    public var isKeyWindow: Bool { panel.isKeyWindow }
+    public var windowNumber: Int { panel.windowNumber }
 
-    func present(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
+    public func present(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
         let wasVisible = panel.isVisible
         applyPanelChrome(design.panel)
         let root = LauncherPanelView(
@@ -92,7 +92,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
     /// Raises a panel that stayed visible while another app was active, such as onboarding while
     /// System Settings is frontmost. Search and argument sessions dismiss on resign-key and never
     /// reach this state.
-    func bringToFront() {
+    public func bringToFront() {
         guard panel.isVisible else { return }
         installKeyMonitor()
         NSApp.activate(ignoringOtherApps: true)
@@ -100,7 +100,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
         focusTextField()
     }
 
-    func dismiss() {
+    public func dismiss() {
         removeKeyMonitor()
         guard panel.isVisible else { return }
         isDismissingProgrammatically = true
@@ -110,7 +110,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate {
 
     // MARK: - NSWindowDelegate
 
-    func windowDidResignKey(_ notification: Notification) {
+    public func windowDidResignKey(_ notification: Notification) {
         guard !isDismissingProgrammatically else { return }
         guard let window = notification.object as? NSWindow, window === panel else { return }
         guard panel.isVisible else { return }

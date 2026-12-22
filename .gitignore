@@ -24,12 +24,6 @@
 !.agents/skills/verify-vela/
 !.agents/skills/verify-vela/**
 
-# Design variant data used by design-lab.
-!design/
-design/**
-!design/design-variants.json
-!design/design-variants-20.json
-
 # Local junk inside allowed directories.
 .DS_Store
 *.xcuserstate

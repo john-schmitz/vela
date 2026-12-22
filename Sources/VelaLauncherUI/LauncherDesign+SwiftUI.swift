@@ -14,11 +14,11 @@ extension EnvironmentValues {
 }
 
 extension DesignColor {
-    var swiftUIColor: Color {
+    public var swiftUIColor: Color {
         Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
     }
 
-    var nsColor: NSColor {
+    public var nsColor: NSColor {
         NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
     }
 }
@@ -78,7 +78,7 @@ extension DesignGradient {
 }
 
 extension PanelMaterial {
-    var nsMaterial: NSVisualEffectView.Material? {
+    public var nsMaterial: NSVisualEffectView.Material? {
         switch self {
         case .hud: return .hudWindow
         case .sidebar: return .sidebar

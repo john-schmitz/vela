@@ -1,5 +1,6 @@
 import AppKit
 import VelaCore
+import VelaLauncherUI
 
 struct StatusMenuState {
     let activeHotkey: HotkeyPreset?

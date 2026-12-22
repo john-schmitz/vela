@@ -1,5 +1,6 @@
 import AppKit
 import VelaCore
+import VelaLauncherUI
 
 struct ConfigEditResult {
     let error: ConfigApplyError?

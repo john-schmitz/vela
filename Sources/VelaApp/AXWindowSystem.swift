@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import VelaCore
+import VelaLauncherUI
 
 /// Thin Accessibility boundary: focused-window capture and attribute helpers shared by the performer.
 @MainActor
