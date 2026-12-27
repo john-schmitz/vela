@@ -18,14 +18,22 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var statusMessage: String?
     @Published private(set) var errorMessage: String?
 
-    private let store: ConfigStore
+    private static let maxUndoEntries = 100
+
+    private let store: any ConfigPersisting
+    private let revealHandler: () -> Void
     private var lastSavedConfig: Config
     private var loadedConfigHadWarnings: Bool
 
-    init(configFile: URL? = nil) {
-        let store = ConfigStore(fileURL: configFile)
+    private var undoStack: [Config] = []
+    private var redoStack: [Config] = []
+    private var activeCoalesceKey: String?
+    private var lastCoalesceKey: String?
+
+    init(store: any ConfigPersisting, reveal: @escaping () -> Void = {}) {
         let result = store.loadOrCreateDefault()
         self.store = store
+        self.revealHandler = reveal
         config = result.load.config
         lastSavedConfig = result.load.config
         warnings = result.load.warnings
@@ -39,15 +47,34 @@ final class DesignerModel: ObservableObject {
         }
     }
 
+    convenience init(configFile: URL? = nil) {
+        let store = ConfigStore(fileURL: configFile)
+        self.init(store: store, reveal: { store.reveal() })
+    }
+
     var isDirty: Bool { config != lastSavedConfig }
     var configPath: String { store.displayPath }
     var configFileURL: URL { store.fileURL }
     var designFields: [DesignEditField] { LauncherDesignEditing.fields }
+    var designSections: [DesignSection] { LauncherDesignEditing.sections }
     var catalog: CommandCatalog { CommandCatalog(custom: config.customCommands) }
 
     /// A real launcher snapshot, including the current custom and disabled commands.
     var launcherView: LauncherView {
         DesignerScenes.view(for: scene, config: config)
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+
+    var modifiedDesignFieldCount: Int {
+        LauncherDesignEditing.modifiedFields(in: config.design).count
+    }
+
+    func modifiedFieldCount(in section: DesignSection) -> Int {
+        LauncherDesignEditing.fields(in: section).filter {
+            LauncherDesignEditing.isModified($0, in: config.design)
+        }.count
     }
 
     func setHotkey(_ preset: HotkeyPreset) {
@@ -74,10 +101,14 @@ final class DesignerModel: ObservableObject {
     /// Applies a descriptor value only when the core editor accepts it. Invalid intermediate text
     /// stays in the control and never reaches the config or preview.
     @discardableResult
-    func apply(_ value: DesignEditValue, to field: DesignEditField) -> Bool {
+    func apply(
+        _ value: DesignEditValue,
+        to field: DesignEditField,
+        coalesceKey: String? = nil
+    ) -> Bool {
         var design = config.design
         guard field.apply(value, to: &design) else { return false }
-        config.design = design
+        commitDesign(design, coalesceKey: coalesceKey)
         clearErrorForEdit()
         return true
     }
@@ -86,14 +117,30 @@ final class DesignerModel: ObservableObject {
         _ = apply(field.value(in: .default), to: field)
     }
 
+    func resetSection(_ section: DesignSection) {
+        var design = config.design
+        guard LauncherDesignEditing.reset(section: section, in: &design) else { return }
+        commitDesign(design)
+    }
+
+    func resetPrefix(_ prefix: String) {
+        var design = config.design
+        guard LauncherDesignEditing.reset(prefix: prefix, in: &design) else { return }
+        commitDesign(design)
+    }
+
+    func beginCoalescingUndo(key: String) {
+        activeCoalesceKey = key
+        lastCoalesceKey = nil
+    }
+
+    func endCoalescingUndo() {
+        activeCoalesceKey = nil
+        lastCoalesceKey = nil
+    }
+
     func setCommand(_ id: CommandID, disabled: Bool) {
-        guard config.disabledCommands.contains(id) != disabled else { return }
-        if disabled {
-            config.disabledCommands.insert(id)
-        } else {
-            config.disabledCommands.remove(id)
-        }
-        clearErrorForEdit()
+        applyConfigEdit(.setCommandDisabled(id, disabled))
     }
 
     /// Validates and stages a custom command. An empty result means success; no file I/O occurs.
@@ -113,8 +160,7 @@ final class DesignerModel: ObservableObject {
             case .failure(let warnings):
                 return warnings
             case .success(let updated):
-                config = updated
-                clearErrorForEdit()
+                commitMutation(updated)
                 return []
             }
         }
@@ -123,10 +169,10 @@ final class DesignerModel: ObservableObject {
     func deleteCustomCommand(_ id: CommandID) {
         switch ConfigEditing.apply(.deleteCustomCommand(id), to: config) {
         case .failure(let warnings):
-            errorMessage = Self.details(for: warnings).joined(separator: "\n")
+            errorMessage = warnings.formattedDetails.joined(separator: "\n")
+            statusMessage = nil
         case .success(let updated):
-            config = updated
-            clearErrorForEdit()
+            commitMutation(updated)
         }
     }
 
@@ -139,50 +185,92 @@ final class DesignerModel: ObservableObject {
 
     @discardableResult
     func setOverrideSymbol(_ symbol: String?, for id: CommandID) -> Bool {
+        var design = config.design
         if let symbol {
             let trimmed = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, trimmed.count <= 64 else { return false }
-            var design = config.design
-            LauncherDesignEditing.setOverrideSymbol(trimmed, for: id, in: &design)
-            config.design = design
+            guard LauncherDesignEditing.setOverrideSymbol(trimmed, for: id, in: &design) else {
+                return false
+            }
         } else {
-            var design = config.design
             LauncherDesignEditing.setOverrideSymbol(nil, for: id, in: &design)
-            config.design = design
         }
-        clearErrorForEdit()
+        commitDesign(design)
         return true
     }
 
     func setOverrideColor(_ color: DesignColor?, for id: CommandID) {
         var design = config.design
-        LauncherDesignEditing.setOverrideColor(color, for: id, in: &design)
-        config.design = design
-        clearErrorForEdit()
+        guard LauncherDesignEditing.setOverrideColor(color, for: id, in: &design) else { return }
+        commitDesign(design)
     }
 
     func resetOverride(for id: CommandID) {
         var design = config.design
         LauncherDesignEditing.resetOverride(for: id, in: &design)
-        config.design = design
-        clearErrorForEdit()
+        commitDesign(design)
+    }
+
+    func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(config)
+        config = previous
+        activeCoalesceKey = nil
+        lastCoalesceKey = nil
+        errorMessage = nil
+        statusMessage = "Undid last change."
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(config)
+        if undoStack.count > Self.maxUndoEntries {
+            undoStack.removeFirst(undoStack.count - Self.maxUndoEntries)
+        }
+        config = next
+        activeCoalesceKey = nil
+        lastCoalesceKey = nil
+        errorMessage = nil
+        statusMessage = "Redid change."
     }
 
     /// Restores the last successfully loaded or saved in-memory snapshot.
     func revertUnsavedChanges() {
         guard isDirty else { return }
-        config = lastSavedConfig
+        commitMutation(lastSavedConfig)
         errorMessage = nil
         statusMessage = "Reverted unsaved changes."
     }
 
-    /// Reloads the real file and establishes a new dirty-state baseline.
+    /// Reloads the real file and establishes a new dirty-state baseline. A corrupt or unreadable
+    /// file is reported without discarding the current in-memory draft.
     func reload() {
+        if FileManager.default.fileExists(atPath: store.fileURL.path) {
+            let decoded = store.decodeExisting()
+            guard let candidate = decoded.config else {
+                let details = decoded.warnings.formattedDetails
+                errorMessage = details.isEmpty
+                    ? ConfigApplyError.validation(decoded.warnings).message
+                    : details.joined(separator: "\n")
+                statusMessage = nil
+                return
+            }
+            config = candidate
+            lastSavedConfig = candidate
+            warnings = decoded.warnings
+            loadedConfigHadWarnings = !decoded.warnings.isEmpty
+            resetHistory()
+            errorMessage = nil
+            statusMessage = ConfigLoad(config: candidate, warnings: decoded.warnings).summary
+            return
+        }
+
         let result = store.loadOrCreateDefault()
         config = result.load.config
         lastSavedConfig = result.load.config
         warnings = result.load.warnings
         loadedConfigHadWarnings = !result.load.warnings.isEmpty
+        resetHistory()
         errorMessage = nil
         if result.created {
             statusMessage = "The missing config was recreated with Vela's defaults."
@@ -219,7 +307,7 @@ final class DesignerModel: ObservableObject {
     }
 
     func revealConfig() {
-        store.reveal()
+        revealHandler()
     }
 
     func clearMessages() {
@@ -228,25 +316,51 @@ final class DesignerModel: ObservableObject {
     }
 
     static func details(for warnings: [ConfigWarning]) -> [String] {
-        warnings.map { warning in
-            warning.path.isEmpty ? warning.message : "\(warning.path): \(warning.message)"
+        warnings.formattedDetails
+    }
+
+    private func applyConfigEdit(_ edit: ConfigEdit, coalesceKey: String? = nil) {
+        switch ConfigEditing.apply(edit, to: config) {
+        case .failure(let warnings):
+            errorMessage = warnings.formattedDetails.joined(separator: " ")
+            statusMessage = nil
+        case .success(let updated):
+            commitMutation(updated, coalesceKey: coalesceKey)
         }
     }
 
-    private func applyConfigEdit(_ edit: ConfigEdit) {
-        switch ConfigEditing.apply(edit, to: config) {
-        case .failure(let warnings):
-            errorMessage = Self.details(for: warnings).joined(separator: " ")
-            statusMessage = nil
-        case .success(let updated):
-            config = updated
-            clearErrorForEdit()
+    private func commitDesign(_ design: LauncherDesign, coalesceKey: String? = nil) {
+        applyConfigEdit(.setDesign(design), coalesceKey: coalesceKey)
+    }
+
+    /// Single funnel for every in-memory config mutation. No-ops when the value is unchanged,
+    /// records an undo snapshot unless coalesced, clears redo, and clears transient errors.
+    private func commitMutation(_ updated: Config, coalesceKey: String? = nil) {
+        guard updated != config else { return }
+        let key = coalesceKey ?? activeCoalesceKey
+        if key == nil || key != lastCoalesceKey {
+            undoStack.append(config)
+            if undoStack.count > Self.maxUndoEntries {
+                undoStack.removeFirst(undoStack.count - Self.maxUndoEntries)
+            }
         }
+        lastCoalesceKey = key
+        redoStack.removeAll()
+        config = updated
+        clearErrorForEdit()
+    }
+
+    private func resetHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        activeCoalesceKey = nil
+        lastCoalesceKey = nil
     }
 
     private func clearErrorForEdit() {
         errorMessage = nil
-        if statusMessage == "Config saved." || statusMessage == "No unsaved changes." {
+        if statusMessage == "Config saved." || statusMessage == "No unsaved changes."
+            || statusMessage == "Undid last change." || statusMessage == "Redid change." {
             statusMessage = nil
         }
     }
