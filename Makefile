@@ -6,7 +6,7 @@ VELA_SWIFT ?= $(shell if [ -x "$$HOME/.local/share/vela-toolchain/usr/bin/swift"
 help:
 	@echo "Vela make targets:"
 	@echo "  make build            Build the package in debug configuration"
-	@echo "  make test             Run the VelaCore and VelaLauncherUI Swift Testing suites"
+	@echo "  make test             Run the VelaCore, VelaLauncherUI, and VelaDesigner Swift Testing suites"
 	@echo "  make app              Build release Vela.app into dist/, lint, and ad-hoc sign it"
 	@echo "  make designer-app     Build release VelaDesigner.app (design playground) into dist/"
 	@echo "  make designer         Build VelaDesigner.app and open it"

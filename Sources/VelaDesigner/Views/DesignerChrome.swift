@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VelaCore
 
@@ -59,6 +60,25 @@ struct DesignerHeaderBar: View {
                 .accessibilityLabel("Redo")
             }
             .controlSize(.small)
+
+            Menu {
+                Button("Copy Design JSON") {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(model.copyDesignJSON(), forType: .string)
+                }
+                Button("Paste Design JSON") {
+                    let text = NSPasteboard.general.string(forType: .string) ?? ""
+                    _ = model.importDesignJSON(text)
+                }
+            } label: {
+                Image(systemName: "curlybraces")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Copy or paste design-only JSON overrides")
+            .accessibilityLabel("Design JSON")
 
             Divider()
                 .frame(height: 18)

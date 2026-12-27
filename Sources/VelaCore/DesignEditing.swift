@@ -87,6 +87,16 @@ public struct DesignEditField: Identifiable {
     }
 }
 
+public struct DesignJSONDecodeResult: Equatable, Sendable {
+    public let design: LauncherDesign?
+    public let warnings: [ConfigWarning]
+
+    public init(design: LauncherDesign?, warnings: [ConfigWarning]) {
+        self.design = design
+        self.warnings = warnings
+    }
+}
+
 public enum LauncherDesignEditing {
     public static var fields: [DesignEditField] {
         LauncherDesignSchema.root.editDescriptors(path: "design").map(DesignEditField.init)
@@ -98,6 +108,51 @@ public enum LauncherDesignEditing {
 
     public static func fields(in section: DesignSection) -> [DesignEditField] {
         fields.filter { matches($0.path, prefix: section.path) }
+    }
+
+    /// Encodes only the fields that differ from `fallback`, as pretty-printed, sorted JSON.
+    public static func encodeOverridesJSON(
+        _ design: LauncherDesign,
+        relativeTo fallback: LauncherDesign = .default
+    ) -> Data {
+        let value = LauncherDesignSchema.encodeOverrides(design, relativeTo: fallback) ?? .object([:])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(value)) ?? Data()
+    }
+
+    /// Decodes design overrides onto `base`. Accepts either a bare design object or a wrapper
+    /// object containing a top-level `design` key. Returns `design == nil` for invalid JSON
+    /// or non-object roots.
+    public static func decodeOverridesJSON(
+        _ data: Data,
+        onto base: LauncherDesign = .default
+    ) -> DesignJSONDecodeResult {
+        guard let parsed = RawJSON.parse(data) else {
+            return DesignJSONDecodeResult(
+                design: nil,
+                warnings: [ConfigWarning(path: "design", message: "Design JSON isn't valid JSON.")]
+            )
+        }
+        guard case .object(let object) = parsed else {
+            return DesignJSONDecodeResult(
+                design: nil,
+                warnings: [ConfigWarning(path: "design", message: "Design JSON must be a JSON object.")]
+            )
+        }
+
+        let rawDesign = (object["design"] ?? parsed).foundationValue
+        var warnings: [ConfigWarning] = []
+        var result = base
+        LauncherDesignSchema.root.decode(
+            rawDesign,
+            into: &result,
+            default: base,
+            path: "design",
+            label: "Design",
+            warnings: &warnings
+        )
+        return DesignJSONDecodeResult(design: result, warnings: warnings)
     }
 
     public static func isModified(_ field: DesignEditField, in design: LauncherDesign) -> Bool {

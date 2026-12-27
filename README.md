@@ -405,7 +405,7 @@ These Spotlight features are also out of scope:
 ## Development
 
 ```sh
-make test             # run the VelaCore and VelaLauncherUI Swift Testing suites
+make test             # run the VelaCore, VelaLauncherUI, and VelaDesigner Swift Testing suites
 make build            # debug build of the package
 make app              # release build, Vela.app assembly, ad-hoc codesign into dist/
 make designer-app     # release build, VelaDesigner.app assembly, ad-hoc codesign into dist/
@@ -425,13 +425,13 @@ The local toolchain and the system linker make the release link step print `warn
 
 The package has four source targets and three test targets:
 
-- `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, config file persistence, design editing, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
-- `VelaLauncherUI` is the shared launcher presentation layer used by both executables. It owns the real `LauncherPanelView` renderer, SwiftUI design bindings, panel controller, screen geometry, and the design inspection metadata/hit testing used by the playground.
+- `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, `ConfigPersisting`/`ConfigEdit` mutations, schema-driven design editing and design-only JSON export/import, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
+- `VelaLauncherUI` is the shared launcher presentation layer used by both executables. It owns the real `LauncherPanelView` renderer, SwiftUI design bindings, panel controller, screen geometry, shared `CustomCommandEditorView`, `LauncherKeyEventMapper`, env-gated auto-focus and inspection behavior, and the design inspection metadata/hit testing used by the playground.
 - `VelaApp` is the actual Vela executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config actions, Settings, HUD, and the status bar. It has no designer code paths.
-- `VelaDesigner` is the design playground executable. It owns the live designer window and model, the custom-command editor, and the preview scenes. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
-- `VelaCoreTests` covers the pure core, including exhaustive design-schema editing and codec round-trips.
-- `VelaLauncherUITests` covers renderer-level playground behavior such as inspection target hit testing.
-- `VelaDesignerTests` covers the designer's preview scenes.
+- `VelaDesigner` is the design playground executable. It owns the live designer window and an undoable `DesignerModel`, a persistent `DesignerPreviewSession` with preview fixtures and sandbox, modular feature views, the interactive preview canvas, schema-driven sidebar, and design JSON clipboard actions. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
+- `VelaCoreTests` covers the pure core, including exhaustive design-schema editing, presentation metadata, and codec/JSON round-trips.
+- `VelaLauncherUITests` covers renderer-level playground behavior such as inspection target hit testing and keyboard mapping.
+- `VelaDesignerTests` covers the designer model's undo/reload/save behavior, design JSON import/export, and preview sessions.
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 

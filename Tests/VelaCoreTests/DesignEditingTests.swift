@@ -354,6 +354,71 @@ struct DesignEditingTests {
         #expect(!LauncherDesignEditing.reset(prefix: "design.commands.overrides", in: &design))
     }
 
+    @Test func encodeOverridesJSONEncodesOnlyChangesFromFallback() throws {
+        let defaultData = LauncherDesignEditing.encodeOverridesJSON(.default)
+        let defaultRoot = try #require(
+            try JSONSerialization.jsonObject(with: defaultData) as? [String: Any]
+        )
+        #expect(defaultRoot.isEmpty)
+
+        var design = LauncherDesign.default
+        let byPath = Dictionary(uniqueKeysWithValues: LauncherDesignEditing.fields.map { ($0.path, $0) })
+        let panelWidth = try #require(byPath["design.panel.width"])
+        #expect(panelWidth.apply(.number(760), to: &design))
+
+        let data = LauncherDesignEditing.encodeOverridesJSON(design)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(root.keys) == ["panel"])
+        let panel = try #require(root["panel"] as? [String: Any])
+        #expect(Set(panel.keys) == ["width"])
+        #expect((panel["width"] as? NSNumber)?.doubleValue == 760)
+
+        let decoded = LauncherDesignEditing.decodeOverridesJSON(data)
+        #expect(decoded.warnings.isEmpty)
+        #expect(decoded.design == design)
+    }
+
+    @Test func decodeOverridesJSONAcceptsBareAndWrappedDesigns() throws {
+        let bare = Data(#"{"panel":{"width":760}}"#.utf8)
+        let bareResult = LauncherDesignEditing.decodeOverridesJSON(bare)
+        #expect(bareResult.warnings.isEmpty)
+        let bareDesign = try #require(bareResult.design)
+        #expect(bareDesign.panel.width == 760)
+        #expect(bareDesign.panel.height == LauncherDesign.default.panel.height)
+
+        let wrapped = Data(#"{"hotkey":"controlSpace","design":{"panel":{"width":760, "shadow":false}}}"#.utf8)
+        let wrappedResult = LauncherDesignEditing.decodeOverridesJSON(wrapped)
+        #expect(wrappedResult.warnings.isEmpty)
+        let wrappedDesign = try #require(wrappedResult.design)
+        #expect(wrappedDesign.panel.width == 760)
+        #expect(wrappedDesign.panel.shadow == false)
+        #expect(wrappedDesign.panel.height == LauncherDesign.default.panel.height)
+    }
+
+    @Test func decodeOverridesJSONWarnsAndPreservesValidFields() throws {
+        let data = Data(#"{"panel":{"width":760,"height":999999,"unknownSetting":true}}"#.utf8)
+        let result = LauncherDesignEditing.decodeOverridesJSON(data)
+        let design = try #require(result.design)
+
+        #expect(design.panel.width == 760)
+        #expect(design.panel.height == LauncherDesign.default.panel.height)
+        #expect(result.warnings.contains { $0.path == "design.panel.height" })
+        #expect(result.warnings.contains { $0.path == "design.panel.unknownSetting" })
+        #expect(result.warnings.count == 2)
+    }
+
+    @Test func decodeOverridesJSONRejectsInvalidJSONAndNonObjectRoots() {
+        let malformed = LauncherDesignEditing.decodeOverridesJSON(Data("{not valid json".utf8))
+        #expect(malformed.design == nil)
+        #expect(malformed.warnings.count == 1)
+        #expect(malformed.warnings.first?.path == "design")
+
+        let array = LauncherDesignEditing.decodeOverridesJSON(Data("[1, 2, 3]".utf8))
+        #expect(array.design == nil)
+        #expect(array.warnings.count == 1)
+        #expect(array.warnings.first?.path == "design")
+    }
+
     private func replacementValue(for field: DesignEditField, in design: LauncherDesign) throws -> DesignEditValue {
         switch (field.kind, field.value(in: design)) {
         case (.number(let range), .number(let current)):
