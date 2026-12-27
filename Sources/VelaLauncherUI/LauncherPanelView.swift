@@ -96,7 +96,11 @@ public struct LauncherPanelView: View {
             .clipShape(RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous))
             .environment(\.launcherDesign, design)
             .coordinateSpace(name: LauncherDesignInspectionCoordinateSpace.name)
-            .launcherDesignInspection(id: "panel", title: "Launcher Panel", paths: ["design.panel"])
+            .launcherDesignInspection(
+            id: "panel",
+            title: "Launcher Panel",
+            paths: LauncherDesignInspectionCatalog.panel
+        )
     }
 
     @ViewBuilder
@@ -132,7 +136,7 @@ private struct SearchLayout: View {
                     .launcherDesignInspection(
                         id: "search-icon",
                         title: "Search Icon",
-                        paths: ["design.search.iconSymbol", "design.search.iconStyle", "design.palette.searchIcon"]
+                        paths: LauncherDesignInspectionCatalog.searchIcon
                     )
                 CommandTextField(
                     text: search.query,
@@ -144,14 +148,7 @@ private struct SearchLayout: View {
                 .launcherDesignInspection(
                     id: "search-input",
                     title: "Search Input",
-                    paths: [
-                        "design.input",
-                        "design.palette.inputText",
-                        "design.palette.inputPlaceholder",
-                        "design.palette.inputCaret",
-                        "design.palette.inputSelectionFill",
-                        "design.palette.inputSelectionText"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.searchInput
                 )
             }
             .padding(.horizontal, design.search.horizontalPadding)
@@ -159,11 +156,7 @@ private struct SearchLayout: View {
             .launcherDesignInspection(
                 id: "search-header",
                 title: "Search Header",
-                paths: [
-                    "design.search.headerHeight",
-                    "design.search.horizontalPadding",
-                    "design.search.spacing"
-                ]
+                paths: LauncherDesignInspectionCatalog.searchHeader
             )
             .id("search")
             Hairline(inspectionID: "search-header-divider")
@@ -208,7 +201,7 @@ private struct SearchResultsList: View {
                 .launcherDesignInspection(
                     id: "search-results-list",
                     title: "Results List",
-                    paths: ["design.results.list"]
+                    paths: LauncherDesignInspectionCatalog.resultsList
                 )
                 .onAppear {
                     scroll(proxy, to: search.selected, animated: false)
@@ -250,7 +243,7 @@ private struct SearchResultsList: View {
             .launcherDesignInspection(
                 id: "search-section-\(index)",
                 title: "Section Header: \(title)",
-                paths: ["design.results.sectionHeader", "design.palette.tertiaryText"]
+                paths: LauncherDesignInspectionCatalog.sectionHeader
             )
     }
 
@@ -263,11 +256,7 @@ private struct SearchResultsList: View {
                 .launcherDesignInspection(
                     id: "search-empty-icon",
                     title: "Empty Results Icon",
-                    paths: [
-                        "design.results.empty.iconSymbol",
-                        "design.results.empty.iconStyle",
-                        "design.palette.emptyIcon"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.emptyIcon
                 )
             Text(message)
                 .font(empty.titleStyle.swiftUIFont)
@@ -276,7 +265,7 @@ private struct SearchResultsList: View {
                 .launcherDesignInspection(
                     id: "search-empty-title",
                     title: "Empty Results Title",
-                    paths: ["design.results.empty.titleStyle", "design.palette.emptyTitle"]
+                    paths: LauncherDesignInspectionCatalog.emptyTitle
                 )
             if let hint = search.emptyHint {
                 Text(hint)
@@ -285,7 +274,7 @@ private struct SearchResultsList: View {
                     .launcherDesignInspection(
                         id: "search-empty-hint",
                         title: "Empty Results Hint",
-                        paths: ["design.results.empty.hintStyle", "design.palette.tertiaryText"]
+                        paths: LauncherDesignInspectionCatalog.emptyHint
                     )
             }
         }
@@ -294,7 +283,7 @@ private struct SearchResultsList: View {
         .launcherDesignInspection(
             id: "search-empty-layout",
             title: "Empty Results Layout",
-            paths: ["design.results.empty.spacing", "design.results.empty.horizontalPadding"]
+            paths: LauncherDesignInspectionCatalog.emptyLayout
         )
     }
 
@@ -345,11 +334,7 @@ private struct SearchRowView: View {
                     .launcherDesignInspection(
                         id: "\(inspectionID)-title",
                         title: "Result Title: \(row.title)",
-                        paths: [
-                            "design.results.row.titleStyle",
-                            "design.palette.rowTitle",
-                            "design.palette.rowTitleSelected"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.rowTitle
                     )
                 if let subtitle = row.subtitle {
                     Text(subtitle)
@@ -360,11 +345,7 @@ private struct SearchRowView: View {
                         .launcherDesignInspection(
                             id: "\(inspectionID)-subtitle",
                             title: "Result Subtitle: \(subtitle)",
-                            paths: [
-                                "design.results.row.subtitleStyle",
-                                "design.palette.rowSubtitle",
-                                "design.palette.rowSubtitleSelected"
-                            ]
+                            paths: LauncherDesignInspectionCatalog.rowSubtitle
                         )
                 }
             }
@@ -377,11 +358,7 @@ private struct SearchRowView: View {
                 .launcherDesignInspection(
                     id: "\(inspectionID)-meta",
                     title: "Result Meta: \(row.categoryTitle)",
-                    paths: [
-                        "design.results.row.metaStyle",
-                        "design.palette.rowMeta",
-                        "design.palette.rowMetaSelected"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.rowMeta
                 )
         }
         .padding(.horizontal, rowDesign.horizontalPadding)
@@ -400,16 +377,7 @@ private struct SearchRowView: View {
         .launcherDesignInspection(
             id: inspectionID,
             title: "Result Row: \(row.title)",
-            paths: [
-                "design.results.row.height",
-                "design.results.row.cornerRadius",
-                "design.results.row.horizontalPadding",
-                "design.results.row.spacing",
-                "design.results.row.textSpacing",
-                "design.results.row.selectionStrokeWidth",
-                "design.palette.selectionFill",
-                "design.palette.selectionStroke"
-            ]
+            paths: LauncherDesignInspectionCatalog.rowLayout
         )
         .contentShape(RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous))
         .background(PointerMotionObserver(onMove: onPointerMove))
@@ -426,7 +394,7 @@ private struct SearchRowView: View {
                 size: design.icons.size,
                 inspectionID: "\(inspectionID)-icon",
                 inspectionTitle: "Command Icon: \(row.title)",
-                accentPaths: ["design.commands.categories.\(category.rawValue)"]
+                accentPaths: LauncherDesignInspectionCatalog.commandCategoryAccent(category)
             )
         case .application(let item):
             FileIcon(path: item.path, size: design.icons.size)
@@ -437,7 +405,7 @@ private struct SearchRowView: View {
                 size: design.icons.size,
                 inspectionID: "\(inspectionID)-icon",
                 inspectionTitle: "Command Icon: \(row.title)",
-                accentPaths: ["design.commands.setting"]
+                accentPaths: LauncherDesignInspectionCatalog.commandSetting
             )
         case .systemAction(let action):
             CommandIcon(
@@ -446,7 +414,7 @@ private struct SearchRowView: View {
                 size: design.icons.size,
                 inspectionID: "\(inspectionID)-icon",
                 inspectionTitle: "Command Icon: \(row.title)",
-                accentPaths: ["design.commands.system"]
+                accentPaths: LauncherDesignInspectionCatalog.commandSystem
             )
         case .file(let item):
             FileIcon(path: item.path, size: design.icons.size)
@@ -459,7 +427,7 @@ private struct SearchRowView: View {
                 size: design.icons.size,
                 inspectionID: "\(inspectionID)-icon",
                 inspectionTitle: "Command Icon: \(row.title)",
-                accentPaths: ["design.commands.calculator"]
+                accentPaths: LauncherDesignInspectionCatalog.commandCalculator
             )
         case .webSearch:
             CommandIcon(
@@ -468,7 +436,7 @@ private struct SearchRowView: View {
                 size: design.icons.size,
                 inspectionID: "\(inspectionID)-icon",
                 inspectionTitle: "Command Icon: \(row.title)",
-                accentPaths: ["design.commands.web"]
+                accentPaths: LauncherDesignInspectionCatalog.commandWeb
             )
         }
     }
@@ -536,7 +504,7 @@ struct CommandIcon: View {
             icon.launcherDesignInspection(
                 id: inspectionID,
                 title: inspectionTitle,
-                paths: ["design.icons"] + accentPaths
+                paths: LauncherDesignInspectionCatalog.commandIcon(accentPaths: accentPaths)
             )
         } else {
             icon
@@ -593,7 +561,7 @@ private struct ArgumentLayout: View {
                     size: design.icons.size,
                     inspectionID: "argument-icon",
                     inspectionTitle: "Command Icon: \(argument.title)",
-                    accentPaths: ["design.commands.categories.window"]
+                    accentPaths: LauncherDesignInspectionCatalog.commandCategoryAccent(.window)
                 )
                 CommandTextField(
                     text: argument.text,
@@ -605,14 +573,7 @@ private struct ArgumentLayout: View {
                 .launcherDesignInspection(
                     id: "argument-input",
                     title: "Argument Input",
-                    paths: [
-                        "design.input",
-                        "design.palette.inputText",
-                        "design.palette.inputPlaceholder",
-                        "design.palette.inputCaret",
-                        "design.palette.inputSelectionFill",
-                        "design.palette.inputSelectionText"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.argumentInput
                 )
             }
             .padding(.horizontal, design.argument.headerHorizontalPadding)
@@ -620,11 +581,7 @@ private struct ArgumentLayout: View {
             .launcherDesignInspection(
                 id: "argument-header",
                 title: "Argument Header",
-                paths: [
-                    "design.argument.headerHeight",
-                    "design.argument.headerHorizontalPadding",
-                    "design.argument.headerSpacing"
-                ]
+                paths: LauncherDesignInspectionCatalog.argumentHeader
             )
             .id("argument-\(argument.command.rawValue)")
             Hairline(inspectionID: "argument-header-divider")
@@ -635,7 +592,7 @@ private struct ArgumentLayout: View {
                     .launcherDesignInspection(
                         id: "argument-title",
                         title: "Argument Title",
-                        paths: ["design.argument.titleStyle", "design.palette.primaryText"]
+                        paths: LauncherDesignInspectionCatalog.argumentTitle
                     )
                 Text(argument.prompt)
                     .font(design.argument.promptStyle.swiftUIFont)
@@ -644,11 +601,7 @@ private struct ArgumentLayout: View {
                     .launcherDesignInspection(
                         id: "argument-prompt",
                         title: "Argument Prompt",
-                        paths: [
-                            "design.argument.promptStyle",
-                            "design.argument.promptTopPadding",
-                            "design.palette.secondaryText"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.argumentPrompt
                     )
                 Spacer(minLength: design.argument.spacerMinLength)
                 ArgumentFeedbackView(
@@ -663,12 +616,7 @@ private struct ArgumentLayout: View {
             .launcherDesignInspection(
                 id: "argument-body",
                 title: "Argument Body",
-                paths: [
-                    "design.argument.bodyHorizontalPadding",
-                    "design.argument.bodyTopPadding",
-                    "design.argument.bodyBottomPadding",
-                    "design.argument.spacerMinLength"
-                ]
+                paths: LauncherDesignInspectionCatalog.argumentBody
             )
             HintFooter(hints: argument.hints, warningCount: warningCount)
         }
@@ -699,18 +647,14 @@ private struct ArgumentFeedbackView: View {
                     .launcherDesignInspection(
                         id: "argument-feedback-info-icon",
                         title: "Argument Feedback Info Icon",
-                        paths: [
-                            "design.argument.feedback.infoSymbol",
-                            "design.argument.feedback.infoStyle",
-                            "design.palette.tertiaryText"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.argumentFeedbackInfoIcon
                     )
                 Text("Type a value, then press Return.")
                     .font(feedbackDesign.infoTextStyle.swiftUIFont)
                     .launcherDesignInspection(
                         id: "argument-feedback-info-text",
                         title: "Argument Feedback Info Text",
-                        paths: ["design.argument.feedback.infoTextStyle", "design.palette.tertiaryText"]
+                        paths: LauncherDesignInspectionCatalog.argumentFeedbackInfoText
                     )
             }
             .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
@@ -718,11 +662,7 @@ private struct ArgumentFeedbackView: View {
             .launcherDesignInspection(
                 id: "argument-feedback-info",
                 title: "Argument Feedback Info",
-                paths: [
-                    "design.argument.feedback.infoSpacing",
-                    "design.argument.feedback.infoVerticalPadding",
-                    "design.palette.tertiaryText"
-                ]
+                paths: LauncherDesignInspectionCatalog.argumentFeedbackInfoLayout
             )
         case .valid(let preview):
             card(
@@ -730,8 +670,8 @@ private struct ArgumentFeedbackView: View {
                 text: preview,
                 trailing: validCaption,
                 tint: feedbackDesign.validColor.swiftUIColor,
-                tintColorPath: "design.argument.feedback.validColor",
-                symbolPath: "design.argument.feedback.validSymbol"
+                tintColorPath: LauncherDesignInspectionCatalog.argumentFeedbackValidColor,
+                symbolPath: LauncherDesignInspectionCatalog.argumentFeedbackValidSymbol
             )
         case .invalid(let message):
             card(
@@ -739,8 +679,8 @@ private struct ArgumentFeedbackView: View {
                 text: message,
                 trailing: nil,
                 tint: feedbackDesign.invalidColor.swiftUIColor,
-                tintColorPath: "design.argument.feedback.invalidColor",
-                symbolPath: "design.argument.feedback.invalidSymbol"
+                tintColorPath: LauncherDesignInspectionCatalog.argumentFeedbackInvalidColor,
+                symbolPath: LauncherDesignInspectionCatalog.argumentFeedbackInvalidSymbol
             )
         }
     }
@@ -761,7 +701,10 @@ private struct ArgumentFeedbackView: View {
                 .launcherDesignInspection(
                     id: "argument-feedback-card-icon",
                     title: "Argument Feedback Card Icon",
-                    paths: ["design.argument.feedback.cardIconStyle", symbolPath, tintColorPath]
+                    paths: LauncherDesignInspectionCatalog.argumentFeedbackCardIcon(
+                        symbolPath: symbolPath,
+                        tintColorPath: tintColorPath
+                    )
                 )
             Text(text)
                 .font(feedbackDesign.cardTextStyle.swiftUIFont)
@@ -770,7 +713,7 @@ private struct ArgumentFeedbackView: View {
                 .launcherDesignInspection(
                     id: "argument-feedback-card-text",
                     title: "Argument Feedback Card Text",
-                    paths: ["design.argument.feedback.cardTextStyle", "design.argument.feedback.textColor"]
+                    paths: LauncherDesignInspectionCatalog.argumentFeedbackCardText
                 )
             Spacer(minLength: feedbackDesign.cardTrailingSpacing)
             if let trailing {
@@ -780,10 +723,7 @@ private struct ArgumentFeedbackView: View {
                     .launcherDesignInspection(
                         id: "argument-feedback-card-trailing",
                         title: "Argument Feedback Card Trailing Text",
-                        paths: [
-                            "design.argument.feedback.cardTrailingStyle",
-                            "design.argument.feedback.trailingColor"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.argumentFeedbackCardTrailing
                     )
             }
         }
@@ -800,17 +740,7 @@ private struct ArgumentFeedbackView: View {
         .launcherDesignInspection(
             id: "argument-feedback-card",
             title: "Argument Feedback Card",
-            paths: [
-                "design.argument.feedback.cardSpacing",
-                "design.argument.feedback.cardTrailingSpacing",
-                "design.argument.feedback.cardHorizontalPadding",
-                "design.argument.feedback.cardVerticalPadding",
-                "design.argument.feedback.cardCornerRadius",
-                "design.argument.feedback.cardFillOpacity",
-                "design.argument.feedback.cardStrokeOpacity",
-                "design.argument.feedback.cardStrokeWidth",
-                tintColorPath
-            ]
+            paths: LauncherDesignInspectionCatalog.argumentFeedbackCardLayout(tintColorPath: tintColorPath)
         )
     }
 }
@@ -836,11 +766,7 @@ private struct OnboardingLayout: View {
                     .launcherDesignInspection(
                         id: "onboarding-title",
                         title: "Onboarding Title",
-                        paths: [
-                            "design.onboarding.titleStyle",
-                            "design.onboarding.titleTopPadding",
-                            "design.palette.primaryText"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.onboardingTitle
                     )
                 Text(onboarding.message)
                     .font(design.onboarding.messageStyle.swiftUIFont)
@@ -853,20 +779,14 @@ private struct OnboardingLayout: View {
                     .launcherDesignInspection(
                         id: "onboarding-message",
                         title: "Onboarding Message",
-                        paths: [
-                            "design.onboarding.messageStyle",
-                            "design.onboarding.messageColor",
-                            "design.onboarding.messageTopPadding",
-                            "design.onboarding.messageLineSpacing",
-                            "design.onboarding.messageMaxWidth"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.onboardingMessage
                     )
                 buttons
                     .padding(.top, design.onboarding.buttonsTopPadding)
                     .launcherDesignInspection(
                         id: "onboarding-buttons",
                         title: "Onboarding Buttons Layout",
-                        paths: ["design.onboarding.buttonsTopPadding", "design.onboarding.buttonSpacing"]
+                        paths: LauncherDesignInspectionCatalog.onboardingButtons
                     )
                 if let footnote = onboarding.footnote {
                     footnoteView(footnote)
@@ -874,11 +794,7 @@ private struct OnboardingLayout: View {
                         .launcherDesignInspection(
                             id: "onboarding-footnote-layout",
                             title: "Onboarding Footnote Layout",
-                            paths: [
-                                "design.onboarding.footnoteTopPadding",
-                                "design.onboarding.footnoteSpacing",
-                                "design.onboarding.footnoteMaxWidth"
-                            ]
+                            paths: LauncherDesignInspectionCatalog.onboardingFootnoteLayout
                         )
                 }
                 Spacer(minLength: 0)
@@ -888,7 +804,7 @@ private struct OnboardingLayout: View {
             .launcherDesignInspection(
                 id: "onboarding-content",
                 title: "Onboarding Content",
-                paths: ["design.onboarding.horizontalPadding"]
+                paths: LauncherDesignInspectionCatalog.onboardingContent
             )
             HintFooter(hints: onboarding.hints, warningCount: warningCount)
         }
@@ -915,16 +831,7 @@ private struct OnboardingLayout: View {
         .launcherDesignInspection(
             id: "onboarding-icon-tile",
             title: "Onboarding Icon Tile",
-            paths: [
-                "design.onboarding.iconSize",
-                "design.onboarding.iconCornerRadius",
-                "design.onboarding.iconSymbol",
-                "design.onboarding.iconSymbolStyle",
-                "design.onboarding.iconGradient",
-                "design.onboarding.iconBorder",
-                "design.onboarding.iconShadow",
-                "design.icons.symbolColor"
-            ]
+            paths: LauncherDesignInspectionCatalog.onboardingIcon
         )
     }
 
@@ -975,17 +882,7 @@ private struct OnboardingLayout: View {
                     .launcherDesignInspection(
                         id: "onboarding-primary-button",
                         title: "Primary Onboarding Button",
-                        paths: [
-                            "design.onboarding.buttonStyle",
-                            "design.onboarding.buttonShape",
-                            "design.onboarding.buttonCornerRadius",
-                            "design.onboarding.buttonHorizontalPadding",
-                            "design.onboarding.buttonVerticalPadding",
-                            "design.onboarding.primaryButtonTextColor",
-                            "design.onboarding.primaryGradient",
-                            "design.onboarding.primaryBorder",
-                            "design.onboarding.primaryShadow"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.onboardingPrimaryButton
                     )
             }
             .buttonStyle(.plain)
@@ -1006,16 +903,7 @@ private struct OnboardingLayout: View {
                     .launcherDesignInspection(
                         id: "onboarding-secondary-button",
                         title: "Secondary Onboarding Button",
-                        paths: [
-                            "design.onboarding.buttonStyle",
-                            "design.onboarding.buttonShape",
-                            "design.onboarding.buttonCornerRadius",
-                            "design.onboarding.buttonHorizontalPadding",
-                            "design.onboarding.buttonVerticalPadding",
-                            "design.onboarding.secondaryButtonTextColor",
-                            "design.onboarding.secondaryButtonFill",
-                            "design.onboarding.secondaryBorder"
-                        ]
+                        paths: LauncherDesignInspectionCatalog.onboardingSecondaryButton
                     )
             }
             .buttonStyle(.plain)
@@ -1031,11 +919,7 @@ private struct OnboardingLayout: View {
                 .launcherDesignInspection(
                     id: "onboarding-footnote-icon",
                     title: "Onboarding Footnote Icon",
-                    paths: [
-                        "design.onboarding.footnoteSymbol",
-                        "design.onboarding.footnoteIconStyle",
-                        "design.onboarding.footnoteIconColor"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.onboardingFootnoteIcon
                 )
             Text(footnote)
                 .font(onboardingDesign.footnoteTextStyle.swiftUIFont)
@@ -1045,7 +929,7 @@ private struct OnboardingLayout: View {
                 .launcherDesignInspection(
                     id: "onboarding-footnote-text",
                     title: "Onboarding Footnote Text",
-                    paths: ["design.onboarding.footnoteTextStyle", "design.onboarding.footnoteTextColor"]
+                    paths: LauncherDesignInspectionCatalog.onboardingFootnoteText
                 )
         }
         .frame(maxWidth: onboardingDesign.footnoteMaxWidth, alignment: .leading)
@@ -1065,7 +949,7 @@ private struct Hairline: View {
             .launcherDesignInspection(
                 id: inspectionID,
                 title: "Divider",
-                paths: ["design.palette.hairline", "design.palette.hairlineThickness"]
+                paths: LauncherDesignInspectionCatalog.divider
             )
     }
 }
@@ -1090,25 +974,21 @@ private struct HintFooter: View {
                             .launcherDesignInspection(
                                 id: "footer-warning-icon",
                                 title: "Configuration Warning Icon",
-                                paths: [
-                                    "design.footer.warning.iconSymbol",
-                                    "design.footer.warning.iconStyle",
-                                    "design.palette.warning"
-                                ]
+                                paths: LauncherDesignInspectionCatalog.footerWarningIcon
                             )
                         Text("\(warningCount) config warning\(warningCount == 1 ? "" : "s")")
                             .font(design.footer.warning.textStyle.swiftUIFont)
                             .launcherDesignInspection(
                                 id: "footer-warning-text",
                                 title: "Configuration Warning Text",
-                                paths: ["design.footer.warning.textStyle", "design.palette.warning"]
+                                paths: LauncherDesignInspectionCatalog.footerWarningText
                             )
                     }
                     .foregroundStyle(design.palette.warning.swiftUIColor)
                     .launcherDesignInspection(
                         id: "footer-warning",
                         title: "Configuration Warning Layout",
-                        paths: ["design.footer.warning.spacing"]
+                        paths: LauncherDesignInspectionCatalog.footerWarningLayout
                     )
                 }
             }
@@ -1117,12 +997,7 @@ private struct HintFooter: View {
             .launcherDesignInspection(
                 id: "footer-layout",
                 title: "Hint Footer Layout",
-                paths: [
-                    "design.footer.height",
-                    "design.footer.horizontalPadding",
-                    "design.footer.spacing",
-                    "design.footer.minimumSpacer"
-                ]
+                paths: LauncherDesignInspectionCatalog.footerLayout
             )
         }
     }
@@ -1149,14 +1024,7 @@ private struct HintBadge: View {
                 .launcherDesignInspection(
                     id: "\(inspectionID)-key",
                     title: "Hint Badge Key: \(parts.first ?? hint)",
-                    paths: [
-                        "design.footer.badge.keyHorizontalPadding",
-                        "design.footer.badge.keyVerticalPadding",
-                        "design.footer.badge.keyCornerRadius",
-                        "design.footer.badge.keyStyle",
-                        "design.palette.hintKey",
-                        "design.palette.hintKeyFill"
-                    ]
+                    paths: LauncherDesignInspectionCatalog.footerBadgeKey
                 )
             if parts.count > 1 {
                 Text(parts[1])
@@ -1165,14 +1033,14 @@ private struct HintBadge: View {
                     .launcherDesignInspection(
                         id: "\(inspectionID)-text",
                         title: "Hint Badge Text: \(parts[1])",
-                        paths: ["design.footer.badge.textStyle", "design.palette.hintText"]
+                        paths: LauncherDesignInspectionCatalog.footerBadgeText
                     )
             }
         }
         .launcherDesignInspection(
             id: inspectionID,
             title: "Hint Badge",
-            paths: ["design.footer.badge.spacing"]
+            paths: LauncherDesignInspectionCatalog.footerBadgeLayout
         )
     }
 }
