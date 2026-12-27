@@ -161,6 +161,43 @@ enum JSONSupport {
         guard let first = text.first else { return text }
         return first.uppercased() + text.dropFirst()
     }
+
+    /// Turns camelCase keys and lowercase schema labels into display-friendly titles,
+    /// e.g. `offsetX` -> "Offset X" and "font weight" -> "Font Weight".
+    static func humanizeLabel(_ text: String) -> String {
+        let characters = Array(text)
+        var words: [String] = []
+        var current = ""
+        for (index, character) in characters.enumerated() {
+            if character == "_" || character == "-" || character == " " {
+                if !current.isEmpty {
+                    words.append(current)
+                    current = ""
+                }
+                continue
+            }
+            if character.isUppercase, !current.isEmpty {
+                let previous = characters[index - 1]
+                let nextIsLowercase = index + 1 < characters.count && characters[index + 1].isLowercase
+                if !previous.isUppercase || nextIsLowercase {
+                    words.append(current)
+                    current = ""
+                }
+            }
+            current.append(character)
+        }
+        if !current.isEmpty {
+            words.append(current)
+        }
+        return words.map { word in
+            guard let first = word.first else { return word }
+            let rest = word.dropFirst()
+            if rest.contains(where: \.isUppercase) {
+                return String(first).uppercased() + rest
+            }
+            return String(first).uppercased() + rest.lowercased()
+        }.joined(separator: " ")
+    }
 }
 
 extension DesignColor {
@@ -229,12 +266,14 @@ extension DesignColor {
 struct DesignEditDescriptor<Root> {
     let path: String
     let kind: DesignEditKind
+    let presentation: DesignFieldPresentation
     let value: (Root) -> DesignEditValue
     let apply: (inout Root, DesignEditValue) -> Bool
 }
 
 struct DesignFieldEditor<Root> {
     let kind: DesignEditKind
+    let presentation: DesignFieldPresentation
     let value: (Root) -> DesignEditValue
     let apply: (inout Root, DesignEditValue) -> Bool
 }
@@ -318,11 +357,24 @@ struct DesignSchema<Root> {
             DesignEditDescriptor(
                 path: JSONSupport.join(path, field.key),
                 kind: field.editor.kind,
+                presentation: field.editor.presentation,
                 value: field.editor.value,
                 apply: field.editor.apply
             )
         } + groups.flatMap { group in
             group.editDescriptors(path)
+        }
+    }
+
+    func sections(path: String) -> [DesignSection] {
+        groups.compactMap { group in
+            guard let symbol = group.symbol else { return nil }
+            return DesignSection(
+                key: group.key,
+                title: group.sectionTitle ?? group.label,
+                symbol: symbol,
+                path: JSONSupport.join(path, group.key)
+            )
         }
     }
 }
@@ -339,9 +391,27 @@ extension DesignField {
         _ key: String,
         _ keyPath: WritableKeyPath<Root, CGFloat>,
         in range: ClosedRange<Double>,
-        label: String
+        label: String? = nil,
+        unit: DesignNumberUnit = .points,
+        step: Double? = nil,
+        prefersSlider: Bool = false
     ) -> DesignField<Root> {
-        DesignField<Root>(
+        let warningLabel = label ?? JSONSupport.humanizeLabel(key)
+        let resolvedStep = step ?? defaultStep(for: range, unit: unit)
+        let safeStep = resolvedStep.flatMap { value in
+            value.isFinite && value > 0 ? value : nil
+        }
+        let supportsSlider = prefersSlider
+            && range.lowerBound.isFinite
+            && range.upperBound.isFinite
+            && range.lowerBound < range.upperBound
+        let presentation = DesignFieldPresentation(
+            label: JSONSupport.humanizeLabel(label ?? key),
+            unit: unit,
+            step: safeStep,
+            prefersSlider: supportsSlider
+        )
+        return DesignField<Root>(
             key: key,
             decode: { value, raw, path, fallback, warnings in
                 let defaultValue = fallback[keyPath: keyPath]
@@ -349,7 +419,7 @@ extension DesignField {
                     warnings.append(
                         ConfigWarning(
                             path: path,
-                            message: "\(label) must be between \(JSONSupport.formatNumber(range.lowerBound)) and \(JSONSupport.formatNumber(range.upperBound)). Using \(JSONSupport.formatNumber(Double(defaultValue)))."
+                            message: "\(warningLabel) must be between \(JSONSupport.formatNumber(range.lowerBound)) and \(JSONSupport.formatNumber(range.upperBound)). Using \(JSONSupport.formatNumber(Double(defaultValue)))."
                         )
                     )
                     return
@@ -363,6 +433,7 @@ extension DesignField {
             },
             editor: DesignFieldEditor(
                 kind: .number(range),
+                presentation: presentation,
                 value: { .number(Double($0[keyPath: keyPath])) },
                 apply: { value, edit in
                     guard case .number(let number) = edit,
@@ -375,12 +446,35 @@ extension DesignField {
         )
     }
 
+    private static func defaultStep(
+        for range: ClosedRange<Double>,
+        unit: DesignNumberUnit
+    ) -> Double? {
+        guard range.lowerBound.isFinite, range.upperBound.isFinite else { return nil }
+        let span = range.upperBound - range.lowerBound
+        guard span > 0 else { return nil }
+        switch unit {
+        case .opacity, .fraction:
+            return 0.01
+        case .tracking:
+            return 0.1
+        case .none, .points:
+            if span <= 1 { return 0.01 }
+            if span <= 8 { return 0.5 }
+            return 1
+        }
+    }
+
     static func flag(
         _ key: String,
         _ keyPath: WritableKeyPath<Root, Bool>,
-        label: String
+        label: String? = nil
     ) -> DesignField<Root> {
-        DesignField<Root>(
+        let warningLabel = label ?? JSONSupport.humanizeLabel(key)
+        let presentation = DesignFieldPresentation(
+            label: JSONSupport.humanizeLabel(label ?? key)
+        )
+        return DesignField<Root>(
             key: key,
             decode: { value, raw, path, fallback, warnings in
                 let defaultValue = fallback[keyPath: keyPath]
@@ -388,7 +482,7 @@ extension DesignField {
                     warnings.append(
                         ConfigWarning(
                             path: path,
-                            message: "\(label) must be true or false. Using \(defaultValue ? "true" : "false")."
+                            message: "\(warningLabel) must be true or false. Using \(defaultValue ? "true" : "false")."
                         )
                     )
                     return
@@ -402,6 +496,7 @@ extension DesignField {
             },
             editor: DesignFieldEditor(
                 kind: .flag,
+                presentation: presentation,
                 value: { .flag($0[keyPath: keyPath]) },
                 apply: { value, edit in
                     guard case .flag(let flag) = edit else { return false }
@@ -415,8 +510,12 @@ extension DesignField {
     static func choice<Value: RawRepresentable & Equatable & CaseIterable>(
         _ key: String,
         _ keyPath: WritableKeyPath<Root, Value>,
-        label: String
+        label: String? = nil
     ) -> DesignField<Root> where Value.RawValue == String {
+        let warningLabel = label ?? JSONSupport.humanizeLabel(key)
+        let presentation = DesignFieldPresentation(
+            label: JSONSupport.humanizeLabel(label ?? key)
+        )
         let options = Value.allCases.map(\.rawValue)
         return DesignField<Root>(
             key: key,
@@ -426,7 +525,7 @@ extension DesignField {
                     warnings.append(
                         ConfigWarning(
                             path: path,
-                            message: "\(JSONSupport.capitalizeFirst(label)) must be a string. Using \(defaultValue.rawValue)."
+                            message: "\(JSONSupport.capitalizeFirst(warningLabel)) must be a string. Using \(defaultValue.rawValue)."
                         )
                     )
                     return
@@ -435,7 +534,7 @@ extension DesignField {
                     warnings.append(
                         ConfigWarning(
                             path: path,
-                            message: "Unknown \(label) '\(string)'. Using \(defaultValue.rawValue)."
+                            message: "Unknown \(warningLabel) '\(string)'. Using \(defaultValue.rawValue)."
                         )
                     )
                     return
@@ -449,6 +548,7 @@ extension DesignField {
             },
             editor: DesignFieldEditor(
                 kind: .choice(options: options),
+                presentation: presentation,
                 value: { .choice($0[keyPath: keyPath].rawValue) },
                 apply: { value, edit in
                     guard case .choice(let rawValue) = edit,
@@ -463,9 +563,13 @@ extension DesignField {
 
     static func color(
         _ key: String,
-        _ keyPath: WritableKeyPath<Root, DesignColor>
+        _ keyPath: WritableKeyPath<Root, DesignColor>,
+        label: String? = nil
     ) -> DesignField<Root> {
-        DesignField<Root>(
+        let presentation = DesignFieldPresentation(
+            label: JSONSupport.humanizeLabel(label ?? key)
+        )
+        return DesignField<Root>(
             key: key,
             decode: { value, raw, path, fallback, warnings in
                 let defaultValue = fallback[keyPath: keyPath]
@@ -487,6 +591,7 @@ extension DesignField {
             },
             editor: DesignFieldEditor(
                 kind: .color,
+                presentation: presentation,
                 value: { .color($0[keyPath: keyPath]) },
                 apply: { value, edit in
                     guard case .color(let color) = edit,
@@ -500,9 +605,13 @@ extension DesignField {
 
     static func symbol(
         _ key: String,
-        _ keyPath: WritableKeyPath<Root, String>
+        _ keyPath: WritableKeyPath<Root, String>,
+        label: String? = nil
     ) -> DesignField<Root> {
-        DesignField<Root>(
+        let presentation = DesignFieldPresentation(
+            label: JSONSupport.humanizeLabel(label ?? key)
+        )
+        return DesignField<Root>(
             key: key,
             decode: { value, raw, path, fallback, warnings in
                 let defaultValue = fallback[keyPath: keyPath]
@@ -524,6 +633,7 @@ extension DesignField {
             },
             editor: DesignFieldEditor(
                 kind: .symbol,
+                presentation: presentation,
                 value: { .symbol($0[keyPath: keyPath]) },
                 apply: { value, edit in
                     guard case .symbol(let symbol) = edit,
@@ -538,6 +648,9 @@ extension DesignField {
 
 struct DesignGroup<Root> {
     let key: String
+    let label: String
+    let symbol: String?
+    let sectionTitle: String?
     let decode: (inout Root, Any, String, Root, inout [ConfigWarning]) -> Void
     let encode: (Root, Root) -> JSONValue?
     let editDescriptors: (String) -> [DesignEditDescriptor<Root>]
@@ -548,10 +661,15 @@ extension DesignGroup {
         _ key: String,
         _ keyPath: WritableKeyPath<Root, Child>,
         _ schema: DesignSchema<Child>,
-        label: String
+        label: String,
+        symbol: String? = nil,
+        sectionTitle: String? = nil
     ) -> DesignGroup<Root> {
         DesignGroup<Root>(
             key: key,
+            label: label,
+            symbol: symbol,
+            sectionTitle: sectionTitle,
             decode: { value, raw, path, fallback, warnings in
                 var child = fallback[keyPath: keyPath]
                 schema.decode(
@@ -575,6 +693,7 @@ extension DesignGroup {
                     DesignEditDescriptor<Root>(
                         path: descriptor.path,
                         kind: descriptor.kind,
+                        presentation: descriptor.presentation,
                         value: { descriptor.value($0[keyPath: keyPath]) },
                         apply: { value, edit in
                             var child = value[keyPath: keyPath]

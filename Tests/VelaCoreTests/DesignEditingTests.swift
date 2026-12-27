@@ -154,6 +154,206 @@ struct DesignEditingTests {
         #expect(floatColor.alpha == Double(Float(0.8)))
     }
 
+    @Test func sectionsAreDerivedFromSchemaAndPartitionEveryField() {
+        let sections = LauncherDesignEditing.sections
+        #expect(sections.count == 10)
+        #expect(sections.map(\.key) == [
+            "panel", "palette", "input", "search", "results",
+            "footer", "argument", "onboarding", "icons", "commands",
+        ])
+        #expect(Set(sections.map(\.key)).count == sections.count)
+        #expect(Set(sections.map(\.id)).count == sections.count)
+        #expect(sections.allSatisfy { section in
+            !section.key.isEmpty
+                && !section.title.isEmpty
+                && !section.symbol.isEmpty
+                && section.path == "design.\(section.key)"
+                && section.id == section.key
+        })
+        #expect(sections.first { $0.key == "commands" }?.title == "Command Styles")
+        #expect(sections.first { $0.key == "commands" }?.symbol == "command.square")
+
+        let allFields = LauncherDesignEditing.fields
+        let fieldsBySection = sections.map { LauncherDesignEditing.fields(in: $0) }
+        #expect(fieldsBySection.allSatisfy { !$0.isEmpty })
+
+        for (section, sectionFields) in zip(sections, fieldsBySection) {
+            #expect(sectionFields.allSatisfy { field in
+                field.path == section.path || field.path.hasPrefix(section.path + ".")
+            }, "field escaped section \(section.key)")
+        }
+
+        let flattened = fieldsBySection.flatMap { $0 }
+        #expect(flattened.count == allFields.count)
+        #expect(Set(flattened.map(\.path)) == Set(allFields.map(\.path)))
+
+        for field in allFields {
+            let matchingSections = zip(sections, fieldsBySection).filter { _, sectionFields in
+                sectionFields.contains { $0.path == field.path }
+            }
+            #expect(matchingSections.count == 1, "\(field.path) belongs to \(matchingSections.count) sections")
+        }
+    }
+
+    @Test func presentationMetadataIsValidForEveryField() throws {
+        for field in LauncherDesignEditing.fields {
+            let presentation = field.presentation
+            #expect(
+                !presentation.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                "empty label for \(field.path)"
+            )
+            switch field.kind {
+            case .number(let range):
+                #expect(range.lowerBound.isFinite && range.upperBound.isFinite)
+                #expect(range.lowerBound < range.upperBound, "invalid range for \(field.path)")
+                #expect(presentation.unit != .none, "missing unit for \(field.path)")
+                if let step = presentation.step {
+                    #expect(step.isFinite && step > 0, "invalid step for \(field.path)")
+                }
+                if presentation.prefersSlider {
+                    #expect(
+                        range.lowerBound.isFinite
+                            && range.upperBound.isFinite
+                            && range.lowerBound < range.upperBound,
+                        "slider without valid range for \(field.path)"
+                    )
+                }
+            case .flag, .choice, .color, .symbol:
+                #expect(presentation.unit == .none, "unexpected unit for \(field.path)")
+                #expect(presentation.step == nil, "unexpected step for \(field.path)")
+                #expect(!presentation.prefersSlider, "unexpected slider for \(field.path)")
+            }
+        }
+
+        let byPath = Dictionary(uniqueKeysWithValues: LauncherDesignEditing.fields.map { ($0.path, $0) })
+
+        let width = try #require(byPath["design.panel.width"])
+        #expect(width.presentation.label == "Width")
+        #expect(width.presentation.unit == .points)
+        #expect(width.presentation.step == 1)
+        #expect(!width.presentation.prefersSlider)
+
+        let material = try #require(byPath["design.panel.material"])
+        #expect(material.presentation.label == "Material")
+        #expect(material.presentation.unit == .none)
+
+        let tracking = try #require(byPath["design.results.sectionHeader.tracking"])
+        #expect(tracking.presentation.unit == .tracking)
+        #expect(tracking.presentation.step == 0.1)
+
+        let opacity = try #require(byPath["design.argument.feedback.cardFillOpacity"])
+        #expect(opacity.presentation.unit == .opacity)
+        #expect(opacity.presentation.step == 0.01)
+        #expect(opacity.presentation.prefersSlider)
+
+        let fraction = try #require(byPath["design.panel.placement.topFraction"])
+        #expect(fraction.presentation.unit == .fraction)
+        #expect(fraction.presentation.step == 0.01)
+        #expect(fraction.presentation.prefersSlider)
+
+        let font = try #require(byPath["design.results.row.titleStyle.size"])
+        #expect(font.presentation.label == "Font Size")
+        #expect(font.presentation.step == 0.5)
+        #expect(font.presentation.prefersSlider)
+
+        let stroke = try #require(byPath["design.panel.border.width"])
+        #expect(stroke.presentation.step == 0.5)
+        #expect(stroke.presentation.prefersSlider)
+
+        let symbol = try #require(byPath["design.search.iconSymbol"])
+        #expect(symbol.presentation.label == "Icon Symbol")
+    }
+
+    @Test func modifiedFieldsAndIsModifiedTrackDeviations() throws {
+        var design = LauncherDesign.default
+        #expect(LauncherDesignEditing.modifiedFields(in: design).isEmpty)
+        for field in LauncherDesignEditing.fields {
+            #expect(!LauncherDesignEditing.isModified(field, in: design), "\(field.path)")
+        }
+
+        let byPath = Dictionary(uniqueKeysWithValues: LauncherDesignEditing.fields.map { ($0.path, $0) })
+        let panelWidth = try #require(byPath["design.panel.width"])
+        let panelHeight = try #require(byPath["design.panel.height"])
+        let panelShadow = try #require(byPath["design.panel.shadow"])
+        let paletteWarning = try #require(byPath["design.palette.warning"])
+        let searchSymbol = try #require(byPath["design.search.iconSymbol"])
+
+        #expect(panelWidth.apply(.number(720), to: &design))
+        #expect(panelShadow.apply(.flag(false), to: &design))
+        #expect(paletteWarning.apply(
+            .color(DesignColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1)),
+            to: &design
+        ))
+        #expect(searchSymbol.apply(.symbol("sparkles"), to: &design))
+
+        let modified = LauncherDesignEditing.modifiedFields(in: design)
+        #expect(Set(modified.map(\.path)) == Set([
+            panelWidth.path, panelShadow.path, paletteWarning.path, searchSymbol.path,
+        ]))
+        #expect(LauncherDesignEditing.isModified(panelWidth, in: design))
+        #expect(!LauncherDesignEditing.isModified(panelHeight, in: design))
+    }
+
+    @Test func resetPrefixAndSectionOnlyAffectMatchingFields() throws {
+        var design = LauncherDesign.default
+        let byPath = Dictionary(uniqueKeysWithValues: LauncherDesignEditing.fields.map { ($0.path, $0) })
+        let panelWidth = try #require(byPath["design.panel.width"])
+        let panelHeight = try #require(byPath["design.panel.height"])
+        let placementTopFraction = try #require(byPath["design.panel.placement.topFraction"])
+        let searchSpacing = try #require(byPath["design.search.spacing"])
+        let searchSymbol = try #require(byPath["design.search.iconSymbol"])
+
+        #expect(panelWidth.apply(.number(900), to: &design))
+        #expect(panelHeight.apply(.number(600), to: &design))
+        #expect(placementTopFraction.apply(.number(0.3), to: &design))
+        #expect(searchSpacing.apply(.number(14), to: &design))
+        #expect(searchSymbol.apply(.symbol("sparkles"), to: &design))
+
+        let panel = try #require(LauncherDesignEditing.sections.first { $0.key == "panel" })
+        let search = try #require(LauncherDesignEditing.sections.first { $0.key == "search" })
+        let originalSearch = design.search
+
+        #expect(LauncherDesignEditing.reset(section: panel, in: &design))
+        #expect(design.panel == LauncherDesign.default.panel)
+        #expect(design.search == originalSearch)
+        #expect(Set(LauncherDesignEditing.modifiedFields(in: design).map(\.path)) == Set([
+            searchSpacing.path, searchSymbol.path,
+        ]))
+        #expect(!LauncherDesignEditing.reset(section: panel, in: &design))
+        #expect(design.search == originalSearch)
+
+        // A nested prefix only resets descendants of that prefix.
+        #expect(LauncherDesignEditing.reset(prefix: "design.search.iconSymbol", in: &design))
+        #expect(searchSymbol.value(in: design) == searchSymbol.value(in: .default))
+        #expect(searchSpacing.value(in: design) != searchSpacing.value(in: .default))
+        #expect(!LauncherDesignEditing.reset(prefix: "design.search.iconSymbol", in: &design))
+
+        #expect(LauncherDesignEditing.reset(section: search, in: &design))
+        #expect(design.search == LauncherDesign.default.search)
+        #expect(LauncherDesignEditing.modifiedFields(in: design).isEmpty)
+        #expect(!LauncherDesignEditing.reset(prefix: "design", in: &design))
+        #expect(design == LauncherDesign.default)
+
+        // Command accent overrides reset with their owning section/prefix too.
+        let custom = try #require(CommandID("left-custom-preview"))
+        #expect(LauncherDesignEditing.setOverrideSymbol("star", for: custom, in: &design))
+        #expect(LauncherDesignEditing.setOverrideColor(
+            DesignColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.4),
+            for: .moveUp,
+            in: &design
+        ))
+        let commands = try #require(LauncherDesignEditing.sections.first { $0.key == "commands" })
+        #expect(LauncherDesignEditing.reset(section: commands, in: &design))
+        #expect(design.commands.overrides == LauncherDesign.default.commands.overrides)
+        #expect(design == LauncherDesign.default)
+        #expect(!LauncherDesignEditing.reset(section: commands, in: &design))
+
+        #expect(LauncherDesignEditing.setOverrideSymbol("star", for: custom, in: &design))
+        #expect(LauncherDesignEditing.reset(prefix: "design.commands.overrides", in: &design))
+        #expect(design.commands.overrides == LauncherDesign.default.commands.overrides)
+        #expect(!LauncherDesignEditing.reset(prefix: "design.commands.overrides", in: &design))
+    }
+
     private func replacementValue(for field: DesignEditField, in design: LauncherDesign) throws -> DesignEditValue {
         switch (field.kind, field.value(in: design)) {
         case (.number(let range), .number(let current)):
