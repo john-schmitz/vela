@@ -1,34 +1,6 @@
 import SwiftUI
 import VelaCore
-
-enum FrameSummary {
-    static func describe(_ frame: CustomFrame) -> String {
-        "x \(component(frame.x)) · y \(component(frame.y)) · \(component(frame.width)) × \(component(frame.height))"
-    }
-
-    private static func component(_ component: FrameComponent) -> String {
-        switch component {
-        case .pixels(let points):
-            return "\(number(points)) pt"
-        case .fraction(let fraction, let offset):
-            let percent = number(fraction * 100) + "%"
-            guard offset != 0 else { return percent }
-            let sign = offset > 0 ? "+" : "-"
-            return "\(percent) \(sign) \(number(abs(offset))) pt"
-        }
-    }
-
-    static func number(_ value: CGFloat) -> String {
-        let rounded = (value * 100).rounded() / 100
-        if rounded == rounded.rounded(), abs(rounded) < 1e12 {
-            return String(Int(rounded))
-        }
-        var text = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Double(rounded))
-        while text.hasSuffix("0") { text.removeLast() }
-        if text.hasSuffix(".") { text.removeLast() }
-        return text
-    }
-}
+import VelaLauncherUI
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
@@ -50,7 +22,19 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(minWidth: 600, idealWidth: 640, minHeight: 560, idealHeight: 700)
         .sheet(item: $editorRequest) { request in
-            CustomCommandEditor(model: model, original: request.original)
+            CustomCommandEditorView(
+                config: model.snapshot.config,
+                original: request.original
+            ) { draft, replacing in
+                switch model.saveCustom(draft, replacing: replacing) {
+                case .saved:
+                    return []
+                case .invalid(let warnings):
+                    return warnings.formattedDetails
+                case .failed(let message):
+                    return [message]
+                }
+            }
         }
     }
 
@@ -152,7 +136,7 @@ struct SettingsView: View {
                     Text(command.id.rawValue)
                         .font(.system(size: 11, design: .monospaced))
                     Text("·")
-                    Text(FrameSummary.describe(command.frame))
+                    Text(command.frame.formattedSummary)
                         .font(.system(size: 11))
                 }
                 .foregroundStyle(.secondary)

@@ -1,29 +1,33 @@
 import SwiftUI
 import VelaCore
 
-struct CustomCommandEditorRequest: Identifiable {
-    let id = UUID()
-    let original: CustomCommand?
+public struct CustomCommandEditorRequest: Identifiable {
+    public let id = UUID()
+    public let original: CustomCommand?
+
+    public init(original: CustomCommand?) {
+        self.original = original
+    }
 }
 
-struct ComponentEditorState: Equatable {
-    enum Unit: String, CaseIterable, Identifiable {
+public struct ComponentEditorState: Equatable, Sendable {
+    public enum Unit: String, CaseIterable, Identifiable, Sendable {
         case fraction = "Fraction"
         case pixels = "Pixels"
 
-        var id: String { rawValue }
+        public var id: String { rawValue }
     }
 
-    enum Parsed {
+    public enum Parsed: Equatable, Sendable {
         case value(FrameComponent)
         case error(String)
     }
 
-    var unit: Unit
-    var valueText: String
-    var offsetText: String
+    public var unit: Unit
+    public var valueText: String
+    public var offsetText: String
 
-    init(component: FrameComponent) {
+    public init(component: FrameComponent) {
         switch component {
         case .fraction(let fraction, let offset):
             unit = .fraction
@@ -36,10 +40,10 @@ struct ComponentEditorState: Equatable {
         }
     }
 
-    func parsed(label: String) -> Parsed {
+    public func parsed(label: String) -> Parsed {
         let trimmedValue = valueText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value = Self.parseNumber(trimmedValue) else {
-            return .error("\(label) value must be a number.")
+            return .error("\(label) value must be a finite number.")
         }
         switch unit {
         case .pixels:
@@ -52,18 +56,18 @@ struct ComponentEditorState: Equatable {
             } else if let parsed = Self.parseNumber(trimmedOffset) {
                 offset = parsed
             } else {
-                return .error("\(label) offset must be a number.")
+                return .error("\(label) offset must be a finite number.")
             }
             return .value(.fraction(CGFloat(value), offset: CGFloat(offset)))
         }
     }
 
-    static func parseNumber(_ text: String) -> Double? {
+    public static func parseNumber(_ text: String) -> Double? {
         guard !text.isEmpty, let value = Double(text), value.isFinite else { return nil }
         return value
     }
 
-    static func format(_ value: CGFloat) -> String {
+    public static func format(_ value: CGFloat) -> String {
         guard value.isFinite else { return "" }
         let double = Double(value)
         if double == double.rounded(), abs(double) < 1e15 {
@@ -73,9 +77,14 @@ struct ComponentEditorState: Equatable {
     }
 }
 
-struct CustomCommandEditor: View {
-    @ObservedObject var model: SettingsModel
-    let original: CustomCommand?
+public struct CustomCommandEditorView: View {
+    private let config: Config
+    private let original: CustomCommand?
+    private let subtitle: String?
+    private let createButtonTitle: String
+    private let saveButtonTitle: String
+    private let onCommit: (CustomCommandDraft, CommandID?) -> [String]
+
     @Environment(\.dismiss) private var dismiss
 
     @State private var idText: String
@@ -85,11 +94,22 @@ struct CustomCommandEditor: View {
     @State private var yRow: ComponentEditorState
     @State private var widthRow: ComponentEditorState
     @State private var heightRow: ComponentEditorState
-    @State private var saveIssues: [String] = []
+    @State private var commitIssues: [String] = []
 
-    init(model: SettingsModel, original: CustomCommand?) {
-        self.model = model
+    public init(
+        config: Config,
+        original: CustomCommand?,
+        subtitle: String? = nil,
+        createButtonTitle: String = "Add",
+        saveButtonTitle: String = "Save",
+        onCommit: @escaping (CustomCommandDraft, CommandID?) -> [String]
+    ) {
+        self.config = config
         self.original = original
+        self.subtitle = subtitle
+        self.createButtonTitle = createButtonTitle
+        self.saveButtonTitle = saveButtonTitle
+        self.onCommit = onCommit
         _idText = State(initialValue: original?.id.rawValue ?? "")
         _titleText = State(initialValue: original?.title ?? "")
         _keywordsText = State(initialValue: original?.keywords.joined(separator: ", ") ?? "")
@@ -105,15 +125,14 @@ struct CustomCommandEditor: View {
         _heightRow = State(initialValue: ComponentEditorState(component: frame.height))
     }
 
-    var body: some View {
+    public var body: some View {
         let evaluation = evaluate()
-        let issues = evaluation.issues + saveIssues
-        let canSave = evaluation.draft != nil && evaluation.issues.isEmpty
+        let issues = evaluation.issues + commitIssues
+        let canCommit = evaluation.draft != nil && evaluation.issues.isEmpty
         VStack(alignment: .leading, spacing: 16) {
-            Text(original == nil ? "Add Custom Command" : "Edit Custom Command")
-                .font(.system(size: 17, weight: .semibold))
+            header
             identityFields
-            frameEditor
+            frameEditor(summary: evaluation.draft?.frame.formattedSummary)
             if !issues.isEmpty {
                 issueList(issues)
             }
@@ -125,20 +144,42 @@ struct CustomCommandEditor: View {
                 .keyboardShortcut(.cancelAction)
                 Button {
                     if let draft = evaluation.draft {
-                        save(draft)
+                        commit(draft)
                     }
                 } label: {
-                    saveLabel(isEnabled: canSave)
+                    primaryButtonLabel(title: primaryButtonTitle, isEnabled: canCommit)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
+                .disabled(!canCommit)
             }
         }
         .padding(24)
-        .frame(width: 600)
+        .frame(width: 620)
         .onChange(of: inputSignature) { _, _ in
-            saveIssues = []
+            commitIssues = []
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        original == nil ? createButtonTitle : saveButtonTitle
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "rectangle.inset.filled.and.person.filled")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(original == nil ? "Add Custom Command" : "Edit Custom Command")
+                    .font(.system(size: 17, weight: .semibold))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 
@@ -152,8 +193,8 @@ struct CustomCommandEditor: View {
         ].joined(separator: "\u{1F}")
     }
 
-    private func saveLabel(isEnabled: Bool) -> some View {
-        Text("Save")
+    private func primaryButtonLabel(title: String, isEnabled: Bool) -> some View {
+        Text(title)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.white.opacity(isEnabled ? 1.0 : 0.5))
             .padding(.horizontal, 18)
@@ -188,8 +229,7 @@ struct CustomCommandEditor: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 468, alignment: .leading)
-                .padding(.leading, 84)
+                .padding(.leading, 86)
         }
     }
 
@@ -203,21 +243,20 @@ struct CustomCommandEditor: View {
             Text(label)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: 74, alignment: .trailing)
             TextField(prompt, text: text)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 13, design: mono ? .monospaced : .default))
-                .frame(width: 468)
         }
     }
 
-    private var frameEditor: some View {
+    private func frameEditor(summary: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("Frame")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 72, alignment: .trailing)
+                    .frame(width: 74, alignment: .trailing)
                 Text("Unit")
                     .frame(width: 150, alignment: .leading)
                 Text("Value")
@@ -233,12 +272,21 @@ struct CustomCommandEditor: View {
             ComponentRow(label: "Width", state: $widthRow)
             ComponentRow(label: "Height", state: $heightRow)
 
+            if let summary {
+                Text(summary)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 86)
+                    .padding(.top, 2)
+                    .accessibilityLabel("Frame summary")
+            }
+
             Text("Fractions are a share of the visible frame (0 to 1). Pixels are points from its top-left corner. Width and height take a fraction, pixels, or both with an offset.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 468, alignment: .leading)
-                .padding(.leading, 84)
+                .padding(.leading, 86)
                 .padding(.top, 2)
         }
     }
@@ -258,7 +306,7 @@ struct CustomCommandEditor: View {
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)
-        .frame(width: 552, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.red.opacity(0.10)))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -300,23 +348,21 @@ struct CustomCommandEditor: View {
             keywords: keywords,
             frame: CustomFrame(x: x, y: y, width: width, height: height)
         )
-        switch CustomCommandRules.makeCommand(draft, against: model.snapshot.config, replacing: original?.id) {
+        switch CustomCommandRules.makeCommand(draft, against: config, replacing: original?.id) {
         case .success:
             return Evaluation(draft: draft, issues: [])
         case .failure(let warnings):
-            return Evaluation(draft: draft, issues: SettingsModel.details(for: warnings))
+            return Evaluation(draft: draft, issues: warnings.formattedDetails)
         }
     }
 
-    private func save(_ draft: CustomCommandDraft) {
-        saveIssues = []
-        switch model.saveCustom(draft, replacing: original?.id) {
-        case .saved:
+    private func commit(_ draft: CustomCommandDraft) {
+        commitIssues = []
+        let issues = onCommit(draft, original?.id)
+        if issues.isEmpty {
             dismiss()
-        case .invalid(let warnings):
-            saveIssues = SettingsModel.details(for: warnings)
-        case .failed(let message):
-            saveIssues = [message]
+        } else {
+            commitIssues = issues
         }
     }
 }
@@ -330,7 +376,7 @@ private struct ComponentRow: View {
             Text(label)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: 74, alignment: .trailing)
             Picker(
                 "Unit",
                 selection: Binding(
