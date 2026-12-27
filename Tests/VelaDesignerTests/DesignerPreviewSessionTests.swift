@@ -1,7 +1,43 @@
 import Foundation
 import Testing
 import VelaCore
+import VelaLauncherUI
 @testable import VelaDesigner
+
+@MainActor
+private final class PreviewFakeConfigStore: ConfigPersisting {
+    let directoryURL: URL
+    let fileURL: URL
+    let backupURL: URL
+
+    var loadResult: (load: ConfigLoad, created: Bool)
+    private(set) var writes: [Config] = []
+
+    init(fileURL: URL, loadResult: (load: ConfigLoad, created: Bool)) {
+        self.fileURL = fileURL
+        directoryURL = fileURL.deletingLastPathComponent()
+        backupURL = directoryURL.appendingPathComponent(
+            fileURL.lastPathComponent + ".bak",
+            isDirectory: false
+        )
+        self.loadResult = loadResult
+    }
+
+    var displayPath: String { fileURL.path }
+
+    func loadOrCreateDefault() -> (load: ConfigLoad, created: Bool) {
+        loadResult
+    }
+
+    func read() -> Data? { nil }
+
+    func backupBeforeSanitizedWrite() -> ConfigApplyError? { nil }
+
+    func write(_ config: Config) -> ConfigApplyError? {
+        writes.append(config)
+        return nil
+    }
+}
 
 @MainActor
 @Suite("Designer preview session")
@@ -426,7 +462,152 @@ struct DesignerPreviewSessionTests {
         #expect(session.simulatedHUD?.tone == .error)
     }
 
+    // MARK: - DesignerModel integration
+
+    @Test func modelEditsUpdatePreviewSessionLiveAndPreserveQuery() throws {
+        let model = makeModel()
+        let session = model.previewSession
+
+        #expect(model.launcherView == session.currentView)
+        model.loadPreviewPreset(.search)
+        var search = try searchContent(session)
+        #expect(search.query == "left")
+        #expect(search.sections.flatMap(\.rows).map(\.id).contains(.command(.leftHalf)))
+
+        model.setCommand(.leftHalf, disabled: true)
+        search = try searchContent(session)
+        #expect(search.query == "left")
+        #expect(!search.sections.flatMap(\.rows).map(\.id).contains(.command(.leftHalf)))
+        #expect(model.launcherView == session.currentView)
+
+        let draft = CustomCommandDraft(
+            id: "left-custom",
+            title: "Left Custom",
+            frame: CustomFrame(
+                x: .fraction(0, offset: 0),
+                y: .fraction(0, offset: 0),
+                width: .pixels(400),
+                height: .pixels(300)
+            )
+        )
+        #expect(model.upsertCustomCommand(draft, replacing: nil).isEmpty)
+        search = try searchContent(session)
+        #expect(search.query == "left")
+        let customID = try #require(CommandID("left-custom"))
+        #expect(search.sections.flatMap(\.rows).map(\.id).contains(.command(customID)))
+        #expect(search.sections.flatMap(\.rows).contains { $0.title == "Left Custom" })
+    }
+
+    @Test func modelUndoAndRedoKeepPreviewSessionInSync() throws {
+        let model = makeModel()
+        let session = model.previewSession
+        model.loadPreviewPreset(.search)
+
+        model.setCommand(.leftHalf, disabled: true)
+        var search = try searchContent(session)
+        #expect(search.query == "left")
+        #expect(!search.sections.flatMap(\.rows).map(\.id).contains(.command(.leftHalf)))
+
+        model.undo()
+        search = try searchContent(session)
+        #expect(search.query == "left")
+        #expect(search.sections.flatMap(\.rows).map(\.id).contains(.command(.leftHalf)))
+
+        model.redo()
+        search = try searchContent(session)
+        #expect(search.query == "left")
+        #expect(!search.sections.flatMap(\.rows).map(\.id).contains(.command(.leftHalf)))
+    }
+
+    @Test func modelLoadPreviewPresetUpdatesViewSceneAndClearsInspection() throws {
+        let model = makeModel()
+        let session = model.previewSession
+
+        model.inspect(
+            LauncherDesignInspectionTarget(
+                id: "search-input",
+                title: "Search Input",
+                paths: ["design.search"],
+                frame: CGRect(x: 0, y: 0, width: 10, height: 10)
+            )
+        )
+        #expect(model.inspectionSelection?.id == "search-input")
+
+        model.loadPreviewPreset(.empty)
+        #expect(model.inspectionSelection == nil)
+        #expect(model.scene == .search)
+        #expect(session.scene == .search)
+        let empty = try searchContent(session)
+        #expect(empty.query == "?")
+        #expect(empty.sections.isEmpty)
+
+        model.inspect(
+            LauncherDesignInspectionTarget(
+                id: "panel",
+                title: "Launcher Panel",
+                paths: ["design.panel"],
+                frame: CGRect(x: 0, y: 0, width: 10, height: 10)
+            )
+        )
+        model.loadPreviewPreset(.argumentInvalid)
+        #expect(model.inspectionSelection == nil)
+        #expect(model.scene == .argument)
+        #expect(session.scene == .argument)
+        let argument = try argumentContent(session)
+        #expect(argument.command == .resizeWindow)
+        #expect(argument.text == "bad")
+
+        model.loadPreviewPreset(.calculator)
+        #expect(model.scene == .search)
+        #expect(session.scene == .search)
+        let calculator = try searchContent(session)
+        #expect(calculator.query == "2+2")
+        #expect(calculator.selected == .calculator)
+    }
+
+    @Test func modelSceneChangesLoadSceneOnceAndSyncSession() throws {
+        let model = makeModel()
+        let session = model.previewSession
+        model.loadPreviewPreset(.search)
+        #expect(try searchContent(session).query == "left")
+
+        model.scene = .argument
+        #expect(session.scene == .argument)
+        let argument = try argumentContent(session)
+        #expect(argument.command == .resizeWindow)
+        #expect(argument.text == "1920x1080")
+        #expect(model.launcherView == session.currentView)
+
+        model.inspect(
+            LauncherDesignInspectionTarget(
+                id: "panel",
+                title: "Launcher Panel",
+                paths: ["design.panel"],
+                frame: CGRect(x: 0, y: 0, width: 10, height: 10)
+            )
+        )
+        model.scene = .onboarding
+        #expect(model.inspectionSelection == nil)
+        #expect(session.scene == .onboarding)
+        #expect(!session.isAccessibilityGranted)
+    }
+
     // MARK: - Helpers
+
+    private func makeModel(
+        config: Config = .default,
+        warnings: [ConfigWarning] = []
+    ) -> DesignerModel {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vela-designer-preview-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileURL = directory.appendingPathComponent("config.json")
+        let store = PreviewFakeConfigStore(
+            fileURL: fileURL,
+            loadResult: (ConfigLoad(config: config, warnings: warnings), created: false)
+        )
+        return DesignerModel(store: store)
+    }
 
     private func searchContent(_ session: DesignerPreviewSession) throws -> SearchView {
         guard case .search(let search) = session.currentView.content else {

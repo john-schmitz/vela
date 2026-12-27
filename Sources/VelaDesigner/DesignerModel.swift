@@ -7,14 +7,24 @@ import VelaLauncherUI
 /// operation that replaces the config file.
 @MainActor
 final class DesignerModel: ObservableObject {
-    @Published private(set) var config: Config
+    @Published private(set) var config: Config {
+        didSet { syncPreviewConfig() }
+    }
     @Published var scene: DesignerScene = .defaultLauncher {
-        didSet { inspectionSelection = nil }
+        didSet {
+            inspectionSelection = nil
+            guard !isSyncingScene, oldValue != scene else { return }
+            previewSession.loadScene(scene)
+        }
     }
     @Published var fieldFilter = ""
     @Published private(set) var inspectionSelection: LauncherDesignInspectionTarget?
 
-    @Published private(set) var warnings: [ConfigWarning]
+    let previewSession: DesignerPreviewSession
+
+    @Published private(set) var warnings: [ConfigWarning] {
+        didSet { syncPreviewConfig() }
+    }
     @Published private(set) var statusMessage: String?
     @Published private(set) var errorMessage: String?
 
@@ -29,6 +39,7 @@ final class DesignerModel: ObservableObject {
     private var redoStack: [Config] = []
     private var activeCoalesceKey: String?
     private var lastCoalesceKey: String?
+    private var isSyncingScene = false
 
     init(store: any ConfigPersisting, reveal: @escaping () -> Void = {}) {
         let result = store.loadOrCreateDefault()
@@ -37,6 +48,11 @@ final class DesignerModel: ObservableObject {
         config = result.load.config
         lastSavedConfig = result.load.config
         warnings = result.load.warnings
+        previewSession = DesignerPreviewSession(
+            config: result.load.config,
+            warnings: result.load.warnings,
+            scene: .defaultLauncher
+        )
         loadedConfigHadWarnings = !result.load.warnings.isEmpty
         if result.created {
             statusMessage = "Created a new config with Vela's defaults."
@@ -59,9 +75,20 @@ final class DesignerModel: ObservableObject {
     var designSections: [DesignSection] { LauncherDesignEditing.sections }
     var catalog: CommandCatalog { CommandCatalog(custom: config.customCommands) }
 
-    /// A real launcher snapshot, including the current custom and disabled commands.
+    /// The live preview snapshot, including the current custom and disabled commands.
     var launcherView: LauncherView {
-        DesignerScenes.view(for: scene, config: config)
+        previewSession.currentView
+    }
+
+    /// Loads an extended preview preset and keeps `scene` in sync without reloading it twice.
+    func loadPreviewPreset(_ preset: DesignerPreviewPreset) {
+        previewSession.loadPreset(preset)
+        if scene != previewSession.scene {
+            isSyncingScene = true
+            scene = previewSession.scene
+            isSyncingScene = false
+        }
+        inspectionSelection = nil
     }
 
     var canUndo: Bool { !undoStack.isEmpty }
@@ -355,6 +382,10 @@ final class DesignerModel: ObservableObject {
         redoStack.removeAll()
         activeCoalesceKey = nil
         lastCoalesceKey = nil
+    }
+
+    private func syncPreviewConfig() {
+        previewSession.applyConfig(config, warnings: warnings)
     }
 
     private func clearErrorForEdit() {
