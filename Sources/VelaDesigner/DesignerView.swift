@@ -1172,6 +1172,8 @@ private struct DesignerLivePreview: View {
                 send: { _ in },
                 recheck: {}
             )
+            .environment(\.launcherAutoFocusInput, false)
+            .environment(\.launcherDesignInspectionEnabled, isInspecting)
         }
         .frame(width: design.panel.width, height: design.panel.height)
         .clipShape(RoundedRectangle(cornerRadius: design.panel.cornerRadius, style: .continuous))

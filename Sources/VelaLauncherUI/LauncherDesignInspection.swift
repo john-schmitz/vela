@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct LauncherDesignInspectionEnabledKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+public extension EnvironmentValues {
+    var launcherDesignInspectionEnabled: Bool {
+        get { self[LauncherDesignInspectionEnabledKey.self] }
+        set { self[LauncherDesignInspectionEnabledKey.self] = newValue }
+    }
+}
+
 public struct LauncherDesignInspectionTarget: Identifiable, Equatable {
     public let id: String
     public let title: String
@@ -50,22 +61,38 @@ public enum LauncherDesignInspection {
     }
 }
 
+private struct LauncherDesignInspectionModifier: ViewModifier {
+    let id: String
+    let title: String
+    let paths: [String]
+    @Environment(\.launcherDesignInspectionEnabled) private var isEnabled
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: LauncherDesignInspectionPreferenceKey.self,
+                        value: [
+                            LauncherDesignInspectionTarget(
+                                id: id,
+                                title: title,
+                                paths: paths,
+                                frame: proxy.frame(in: .named(LauncherDesignInspectionCoordinateSpace.name))
+                            )
+                        ]
+                    )
+                }
+            )
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     func launcherDesignInspection(id: String, title: String, paths: [String]) -> some View {
-        background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: LauncherDesignInspectionPreferenceKey.self,
-                    value: [
-                        LauncherDesignInspectionTarget(
-                            id: id,
-                            title: title,
-                            paths: paths,
-                            frame: proxy.frame(in: .named(LauncherDesignInspectionCoordinateSpace.name))
-                        )
-                    ]
-                )
-            }
-        )
+        modifier(LauncherDesignInspectionModifier(id: id, title: title, paths: paths))
     }
 }
