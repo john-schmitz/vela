@@ -153,18 +153,8 @@ struct OverridesWorkspaceView: View {
     }
 
     private func overrideColorPicker(id: CommandID, color: DesignColor) -> some View {
-        ColorPicker(
-            "Override color (sRGB + opacity)",
-            selection: Binding(
-                get: { color.swiftUIColor },
-                set: { newColor in
-                    if let converted = DesignerColorConversion.designColor(from: newColor) {
-                        model.setOverrideColor(converted, for: id)
-                    }
-                }
-            ),
-            supportsOpacity: true
-        )
-        .font(.system(size: 11.5))
+        DesignerColorField(color: color) { converted in
+            model.setOverrideColor(converted, for: id)
+        }
     }
 }

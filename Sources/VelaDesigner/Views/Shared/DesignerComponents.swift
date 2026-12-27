@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import SwiftUI
 import VelaCore
 
@@ -90,6 +91,63 @@ enum DesignerColorConversion {
             alpha: converted.alphaComponent
         )
     }
+
+    /// Formats an sRGB color as `#RRGGBB` when opaque, or `#RRGGBBAA` when translucent.
+    static func hexString(for color: DesignColor) -> String {
+        func channel(_ value: Double) -> Int {
+            guard value.isFinite else { return 0 }
+            return Int((min(max(value, 0), 1) * 255).rounded())
+        }
+
+        func pair(_ value: Int) -> String {
+            let hex = String(value, radix: 16, uppercase: true)
+            return value < 16 ? "0\(hex)" : hex
+        }
+
+        var output = "#\(pair(channel(color.red)))\(pair(channel(color.green)))\(pair(channel(color.blue)))"
+        if color.alpha < 0.999 {
+            output += pair(channel(color.alpha))
+        }
+        return output
+    }
+
+    /// Parses `#RRGGBB` or `#RRGGBBAA` (case-insensitive, surrounding whitespace allowed).
+    static func designColor(fromHex raw: String) -> DesignColor? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("#") else { return nil }
+        let digits = Array(trimmed.dropFirst().utf8)
+        guard digits.count == 6 || digits.count == 8 else { return nil }
+        guard digits.allSatisfy(isHexDigit) else { return nil }
+
+        func byte(at offset: Int) -> Double {
+            let high = hexValue(digits[offset])
+            let low = hexValue(digits[offset + 1])
+            return Double((high << 4) | low) / 255.0
+        }
+
+        return DesignColor(
+            red: byte(at: 0),
+            green: byte(at: 2),
+            blue: byte(at: 4),
+            alpha: digits.count == 8 ? byte(at: 6) : 1
+        )
+    }
+
+    private static func isHexDigit(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 48...57, 65...70, 97...102: return true
+        default: return false
+        }
+    }
+
+    private static func hexValue(_ byte: UInt8) -> UInt8 {
+        switch byte {
+        case 48...57: return byte - 48
+        case 65...70: return byte - 65 + 10
+        case 97...102: return byte - 97 + 10
+        default: return 0
+        }
+    }
 }
 
 enum DesignerText {
@@ -119,9 +177,60 @@ enum DesignerText {
 
     static func number(_ value: Double) -> String {
         guard value.isFinite else { return "" }
-        if value == value.rounded(), abs(value) < 1e15 {
-            return String(Int64(value))
+        let normalized = value == 0 ? 0 : value
+        if normalized == normalized.rounded(), abs(normalized) < 1e15 {
+            return String(Int64(normalized))
         }
-        return String(value)
+        let rounded = (normalized * 1_000_000).rounded() / 1_000_000
+        if rounded == rounded.rounded(), abs(rounded) < 1e15 {
+            return String(Int64(rounded))
+        }
+        return String(rounded)
+    }
+
+    /// Clamps a slider value to `range` and removes IEEE-754 drift for stepped sliders
+    /// (for example `0.30000000000000004` with `step: 0.01` becomes `0.3`).
+    static func snap(_ value: Double, step: Double?, in range: ClosedRange<Double>) -> Double {
+        guard value.isFinite else { return range.lowerBound }
+        let clamped = min(max(value, range.lowerBound), range.upperBound)
+        guard let step, step.isFinite, step > 0 else {
+            return clamped == 0 ? 0 : clamped
+        }
+        let stepped = range.lowerBound + ((clamped - range.lowerBound) / step).rounded() * step
+        let precision = min(max(decimalPlaces(of: step), 0), 6)
+        let factor = pow(10.0, Double(precision))
+        let cleaned = (stepped * factor).rounded() / factor
+        let bounded = min(max(cleaned, range.lowerBound), range.upperBound)
+        return bounded == 0 ? 0 : bounded
+    }
+
+    private static func decimalPlaces(of value: Double) -> Int {
+        guard value.isFinite, value > 0 else { return 0 }
+        var scaled = value
+        var places = 0
+        while places < 6 && abs(scaled - scaled.rounded()) > 1e-6 {
+            scaled *= 10
+            places += 1
+        }
+        return places
+    }
+
+    static func unitSuffix(for unit: DesignNumberUnit) -> String? {
+        switch unit {
+        case .none: return nil
+        case .points: return "pt"
+        case .fraction: return "×"
+        case .opacity: return "α"
+        case .tracking: return "pt"
+        }
+    }
+
+    static func formattedPercent(_ value: Double) -> String {
+        guard value.isFinite else { return "" }
+        let percent = value * 100
+        if percent == percent.rounded() {
+            return "\(Int(percent))%"
+        }
+        return "\(String(format: "%.1f", percent))%"
     }
 }
