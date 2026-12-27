@@ -1,6 +1,7 @@
 import CoreGraphics
 import SwiftUI
 import Testing
+import VelaCore
 @testable import VelaLauncherUI
 
 @Suite("Launcher design inspection hit testing")
@@ -158,5 +159,118 @@ struct LauncherDesignInspectionTests {
         let environment = EnvironmentValues()
         #expect(environment.launcherAutoFocusInput == true)
         #expect(environment.launcherDesignInspectionEnabled == false)
+    }
+
+    @Test func everyCatalogPathMatchesADesignField() {
+        let fields = LauncherDesignEditing.fields
+        let paths = LauncherDesignInspectionCatalog.allReferencedPaths
+        #expect(!paths.isEmpty)
+
+        for path in paths {
+            let matches = LauncherDesignInspection.matchingFields(for: [path], in: fields)
+            #expect(!matches.isEmpty, "Inspection path \(path) has no matching design field")
+        }
+    }
+
+    @Test func catalogTargetsHaveNoEmptyOrDuplicatePaths() {
+        let groups = LauncherDesignInspectionCatalog.allTargetPathGroups
+        #expect(!groups.isEmpty)
+
+        for (id, paths) in groups {
+            #expect(!paths.isEmpty, "Inspection target \(id) has no paths")
+            #expect(!paths.contains(""), "Inspection target \(id) has an empty path")
+            #expect(Set(paths).count == paths.count, "Inspection target \(id) has duplicate paths")
+        }
+    }
+
+    @Test func catalogReferencedPathsCoverEveryTargetPath() {
+        let paths = LauncherDesignInspectionCatalog.allReferencedPaths
+        let referenced = Set(paths)
+        #expect(referenced.count == paths.count)
+
+        for (id, targetPaths) in LauncherDesignInspectionCatalog.allTargetPathGroups {
+            for path in targetPaths {
+                #expect(referenced.contains(path), "\(id) path \(path) is missing from allReferencedPaths")
+            }
+        }
+
+        #expect(referenced.contains("design.panel"))
+        #expect(referenced.contains("design.icons.symbolColor"))
+        #expect(referenced.contains("design.commands.categories.halves"))
+        #expect(referenced.contains("design.footer.warning.iconSymbol"))
+    }
+
+    @Test func matchingFieldsResolvesExactLeafPaths() {
+        let fields = LauncherDesignEditing.fields
+        let matches = LauncherDesignInspection.matchingFields(
+            for: ["design.results.row.height"],
+            in: fields
+        )
+        #expect(matches.map(\.path) == ["design.results.row.height"])
+    }
+
+    @Test func matchingFieldsResolvesGroupPrefixes() {
+        let fields = LauncherDesignEditing.fields
+
+        let iconFields = LauncherDesignInspection.matchingFields(for: ["design.icons"], in: fields)
+        #expect(!iconFields.isEmpty)
+        #expect(iconFields.contains { $0.path == "design.icons.symbolColor" })
+        #expect(
+            iconFields.allSatisfy {
+                $0.path == "design.icons" || $0.path.hasPrefix("design.icons.")
+            }
+        )
+
+        let titleStyleFields = LauncherDesignInspection.matchingFields(
+            for: ["design.results.row.titleStyle"],
+            in: fields
+        )
+        #expect(!titleStyleFields.isEmpty)
+        #expect(
+            titleStyleFields.allSatisfy {
+                $0.path.hasPrefix("design.results.row.titleStyle.")
+            }
+        )
+
+        let halvesFields = LauncherDesignInspection.matchingFields(
+            for: ["design.commands.categories.halves"],
+            in: fields
+        )
+        #expect(!halvesFields.isEmpty)
+        #expect(halvesFields.contains { $0.path == "design.commands.categories.halves.color" })
+        #expect(halvesFields.contains { $0.path == "design.commands.categories.halves.symbol" })
+        #expect(
+            halvesFields.allSatisfy {
+                $0.path.hasPrefix("design.commands.categories.halves.")
+            }
+        )
+
+        let categoryFields = LauncherDesignInspection.matchingFields(
+            for: ["design.commands.categories"],
+            in: fields
+        )
+        #expect(categoryFields.contains { $0.path == "design.commands.categories.window.color" })
+        #expect(categoryFields.contains { $0.path == "design.commands.categories.halves.symbol" })
+    }
+
+    @Test func matchingFieldsMergesPathsWithoutDuplicatingFields() {
+        let fields = LauncherDesignEditing.fields
+        let matches = LauncherDesignInspection.matchingFields(
+            for: [
+                "design.results.row.height",
+                "design.results.row",
+                "design.results.row.height"
+            ],
+            in: fields
+        )
+        #expect(Set(matches.map(\.id)).count == matches.count)
+        #expect(matches.contains { $0.path == "design.results.row.height" })
+        #expect(matches.contains { $0.path == "design.results.row.titleStyle.weight" })
+    }
+
+    @Test func matchingFieldsUsesDefaultSchemaWhenOmitted() {
+        let matches = LauncherDesignInspection.matchingFields(for: ["design.panel"])
+        #expect(!matches.isEmpty)
+        #expect(matches.allSatisfy { $0.path.hasPrefix("design.panel.") })
     }
 }

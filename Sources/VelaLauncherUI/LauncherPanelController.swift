@@ -201,23 +201,8 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
 
     private func intercept(_ event: NSEvent) -> NSEvent? {
         guard panel.isVisible, panel.isKeyWindow else { return event }
-        if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() {
-            return event
-        }
-        let blocked = event.modifierFlags.intersection([.command, .control, .option])
-        guard blocked.isEmpty else { return event }
-
-        let mapped: VelaEvent
-        switch event.keyCode {
-        case 126:
-            mapped = .moveSelection(.up)
-        case 125:
-            mapped = .moveSelection(.down)
-        case 36, 76:
-            mapped = .submit
-        case 53:
-            mapped = .escape
-        default:
+        let hasMarkedText = (panel.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+        guard let mapped = LauncherKeyEventMapper.map(event, hasMarkedText: hasMarkedText) else {
             return event
         }
         send(mapped)
