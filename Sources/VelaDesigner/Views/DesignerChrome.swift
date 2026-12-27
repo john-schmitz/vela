@@ -39,6 +39,30 @@ struct DesignerHeaderBar: View {
 
             Spacer(minLength: 16)
 
+            HStack(spacing: 4) {
+                Button {
+                    model.undo()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .disabled(!model.canUndo)
+                .help("Undo (⌘Z)")
+                .accessibilityLabel("Undo")
+
+                Button {
+                    model.redo()
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                }
+                .disabled(!model.canRedo)
+                .help("Redo (⇧⌘Z)")
+                .accessibilityLabel("Redo")
+            }
+            .controlSize(.small)
+
+            Divider()
+                .frame(height: 18)
+
             HStack(spacing: 8) {
                 Button("Revert") { model.revertUnsavedChanges() }
                     .disabled(!model.isDirty)

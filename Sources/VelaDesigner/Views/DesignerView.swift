@@ -3,40 +3,41 @@ import SwiftUI
 import VelaCore
 import VelaLauncherUI
 
-enum DesignerCategory: String, CaseIterable, Identifiable {
+enum DesignerCategory: Hashable, Identifiable {
     case general
     case customCommands
     case disabledCommands
-    case panel
-    case palette
-    case input
-    case search
-    case results
-    case footer
-    case argument
-    case onboarding
-    case icons
-    case commandStyles
     case overrides
+    case designSection(String)
 
-    var id: String { rawValue }
+    static let configurationCategories: [DesignerCategory] = [
+        .general,
+        .customCommands,
+        .disabledCommands,
+        .overrides,
+    ]
+
+    init(section: DesignSection) {
+        self = .designSection(section.key)
+    }
+
+    var id: String {
+        switch self {
+        case .general: return "general"
+        case .customCommands: return "customCommands"
+        case .disabledCommands: return "disabledCommands"
+        case .overrides: return "overrides"
+        case .designSection(let key): return "design.\(key)"
+        }
+    }
 
     var title: String {
         switch self {
         case .general: return "General"
         case .customCommands: return "Custom Commands"
         case .disabledCommands: return "Disabled Commands"
-        case .panel: return "Panel"
-        case .palette: return "Palette"
-        case .input: return "Input"
-        case .search: return "Search"
-        case .results: return "Results"
-        case .footer: return "Footer"
-        case .argument: return "Argument"
-        case .onboarding: return "Onboarding"
-        case .icons: return "Icons"
-        case .commandStyles: return "Command Styles"
         case .overrides: return "Overrides"
+        case .designSection(let key): return DesignerText.title(key)
         }
     }
 
@@ -45,48 +46,21 @@ enum DesignerCategory: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .customCommands: return "rectangle.inset.filled.and.person.filled"
         case .disabledCommands: return "slash.circle"
-        case .panel: return "macwindow"
-        case .palette: return "paintpalette"
-        case .input: return "text.cursor"
-        case .search: return "magnifyingglass"
-        case .results: return "list.bullet.rectangle"
-        case .footer: return "rectangle.bottomthird.inset.filled"
-        case .argument: return "textformat.123"
-        case .onboarding: return "hand.wave"
-        case .icons: return "square.grid.2x2"
-        case .commandStyles: return "command.square"
         case .overrides: return "slider.horizontal.2.square"
+        case .designSection: return "paintbrush"
         }
     }
 
-    var designRoot: String? {
-        switch self {
-        case .panel: return "panel"
-        case .palette: return "palette"
-        case .input: return "input"
-        case .search: return "search"
-        case .results: return "results"
-        case .footer: return "footer"
-        case .argument: return "argument"
-        case .onboarding: return "onboarding"
-        case .icons: return "icons"
-        case .commandStyles: return "commands"
-        case .general, .customCommands, .disabledCommands, .overrides: return nil
-        }
-    }
-
-    func fields(in allFields: [DesignEditField]) -> [DesignEditField] {
-        guard let root = designRoot else { return [] }
-        return allFields.filter { field in
-            let path = field.path.hasPrefix("design.") ? String(field.path.dropFirst("design.".count)) : field.path
-            return path == root || path.hasPrefix(root + ".")
-        }
+    func section(in sections: [DesignSection]) -> DesignSection? {
+        guard case .designSection(let key) = self else { return nil }
+        return sections.first { $0.key == key }
     }
 }
 
 struct DesignerView: View {
     @ObservedObject var model: DesignerModel
     @State private var category: DesignerCategory = .general
+    @State private var showModifiedOnly = false
     @State private var editorRequest: CustomCommandEditorRequest?
     @State private var confirmReload = false
     @State private var warningsExpanded = false
@@ -104,8 +78,12 @@ struct DesignerView: View {
                 Divider()
             }
             HStack(spacing: 0) {
-                DesignerSidebar(model: model, category: $category)
-                    .frame(width: 202)
+                DesignerSidebar(
+                    model: model,
+                    category: $category,
+                    showModifiedOnly: $showModifiedOnly
+                )
+                .frame(width: 202)
                 Divider()
                 workspace
                     .frame(width: 410)
@@ -144,20 +122,69 @@ struct DesignerView: View {
 
     // MARK: - Navigation and workspace
 
+    private var currentSection: DesignSection? {
+        category.section(in: model.designSections)
+    }
+
     @ViewBuilder
     private var workspace: some View {
         let filter = model.fieldFilter.trimmingCharacters(in: .whitespacesAndNewlines)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let selection = model.inspectionSelection {
-                    DesignerInspectionWorkspaceView(selection: selection, model: model)
+                    DesignerInspectionWorkspaceView(
+                        selection: selection,
+                        model: model,
+                        showModifiedOnly: showModifiedOnly
+                    )
                 } else if !filter.isEmpty {
-                    let matches = filteredFields(model.designFields, filter: filter)
+                    let matches = filteredFields(
+                        showModifiedOnly
+                            ? modifiedFields(model.designFields)
+                            : model.designFields,
+                        filter: filter
+                    )
                     DesignFieldsWorkspaceView(
-                        title: "Matching Design Fields",
-                        subtitle: "\(matches.count) descriptor\(matches.count == 1 ? "" : "s") across the complete design schema.",
+                        title: showModifiedOnly ? "Modified Matching Design Fields" : "Matching Design Fields",
+                        subtitle: showModifiedOnly
+                            ? "\(matches.count) modified descriptor\(matches.count == 1 ? "" : "s") matching \u{201C}\(filter)\u{201D}."
+                            : "\(matches.count) descriptor\(matches.count == 1 ? "" : "s") across the complete design schema.",
                         fields: matches,
-                        model: model
+                        model: model,
+                        emptyTitle: showModifiedOnly
+                            ? "No modified fields match \u{201C}\(filter)\u{201D}"
+                            : "No matching fields",
+                        emptyMessage: showModifiedOnly
+                            ? "Modified design fields will appear here once you change a value."
+                            : "Try a path, property name, label, or a different design category."
+                    )
+                } else if let section = currentSection {
+                    let allFields = LauncherDesignEditing.fields(in: section)
+                    let displayed = showModifiedOnly ? modifiedFields(allFields) : allFields
+                    DesignFieldsWorkspaceView(
+                        title: section.title,
+                        subtitle: showModifiedOnly
+                            ? "\(displayed.count) modified field\(displayed.count == 1 ? "" : "s") in \(section.title)."
+                            : "All values are read from and applied through VelaCore's design editing schema.",
+                        fields: displayed,
+                        model: model,
+                        section: section,
+                        emptyTitle: showModifiedOnly
+                            ? "No modified fields in \(section.title)"
+                            : "No matching fields",
+                        emptyMessage: showModifiedOnly
+                            ? "Edit a field in \(section.title) to see it listed here."
+                            : "Try a path, property name, label, or a different design category."
+                    )
+                } else if showModifiedOnly {
+                    let modified = modifiedFields(model.designFields)
+                    DesignFieldsWorkspaceView(
+                        title: "Modified Design Fields",
+                        subtitle: "\(modified.count) modified field\(modified.count == 1 ? "" : "s") across the complete design schema.",
+                        fields: modified,
+                        model: model,
+                        emptyTitle: "No modified fields",
+                        emptyMessage: "Change a design value to see it listed here."
                     )
                 } else {
                     switch category {
@@ -169,12 +196,11 @@ struct DesignerView: View {
                         DisabledCommandsWorkspaceView(model: model)
                     case .overrides:
                         OverridesWorkspaceView(model: model)
-                    default:
-                        DesignFieldsWorkspaceView(
-                            title: category.title,
-                            subtitle: "All values are read from and applied through VelaCore's design editing schema.",
-                            fields: category.fields(in: model.designFields),
-                            model: model
+                    case .designSection:
+                        DesignerEmptyState(
+                            symbol: "rectangle.dashed",
+                            title: "Design section unavailable",
+                            message: "This design section is not present in the current schema."
                         )
                     }
                 }
@@ -185,9 +211,18 @@ struct DesignerView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
+    private func modifiedFields(_ fields: [DesignEditField]) -> [DesignEditField] {
+        fields.filter { LauncherDesignEditing.isModified($0, in: model.config.design) }
+    }
+
     private func filteredFields(_ fields: [DesignEditField], filter: String) -> [DesignEditField] {
         fields.filter { field in
-            let searchable = "\(field.path) \(DesignerText.title(field.path)) \(DesignerText.humanReadablePath(field.path))"
+            let searchable = [
+                field.path,
+                field.presentation.label,
+                DesignerText.title(field.path),
+                DesignerText.humanReadablePath(field.path),
+            ].joined(separator: " ")
             return searchable.localizedCaseInsensitiveContains(filter)
         }
     }
