@@ -1,8 +1,38 @@
 import Foundation
 
+/// Storage abstraction for config loading and persistence. `ConfigStore` is the on-disk
+/// implementation; tests and previews can inject an in-memory conformer.
+@MainActor
+public protocol ConfigPersisting: AnyObject {
+    var directoryURL: URL { get }
+    var fileURL: URL { get }
+    var backupURL: URL { get }
+    var displayPath: String { get }
+    func loadOrCreateDefault() -> (load: ConfigLoad, created: Bool)
+    func read() -> Data?
+    func backupBeforeSanitizedWrite() -> ConfigApplyError?
+    func write(_ config: Config) -> ConfigApplyError?
+}
+
+@MainActor
+public extension ConfigPersisting {
+    /// Reads and decodes whatever is currently on disk without creating, sanitizing, or
+    /// rewriting the file. Missing or unreadable data yields `config == nil` plus a warning.
+    func decodeExisting() -> ConfigDecodeResult {
+        guard let data = read() else {
+            let warning = ConfigWarning(
+                path: "",
+                message: "Couldn't read \(fileURL.lastPathComponent)."
+            )
+            return ConfigDecodeResult(config: nil, warnings: [warning])
+        }
+        return ConfigCodec.decode(data)
+    }
+}
+
 /// Owns the on-disk location and I/O for `config.json`. Every method runs on the main actor.
 @MainActor
-public final class ConfigStore {
+public final class ConfigStore: ConfigPersisting {
     public let directoryURL: URL
     public let fileURL: URL
     public let backupURL: URL

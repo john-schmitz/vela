@@ -96,6 +96,47 @@ public struct ConfigWarning: Equatable, Sendable {
         self.path = path
         self.message = message
     }
+
+    public var formattedDetail: String {
+        path.isEmpty ? message : "\(path): \(message)"
+    }
+}
+
+public extension Sequence where Element == ConfigWarning {
+    var formattedDetails: [String] {
+        map(\.formattedDetail)
+    }
+}
+
+public extension CustomFrame {
+    /// Compact human-readable summary, e.g. `x 10% + 8 pt · y 0% · 400 pt × 300 pt`.
+    var formattedSummary: String {
+        "x \(Self.formatComponent(x)) · y \(Self.formatComponent(y)) · \(Self.formatComponent(width)) × \(Self.formatComponent(height))"
+    }
+
+    private static func formatComponent(_ component: FrameComponent) -> String {
+        switch component {
+        case .pixels(let points):
+            return "\(formatNumber(points)) pt"
+        case .fraction(let fraction, let offset):
+            let percent = formatNumber(fraction * 100) + "%"
+            guard offset != 0 else { return percent }
+            let sign = offset > 0 ? "+" : "-"
+            return "\(percent) \(sign) \(formatNumber(abs(offset))) pt"
+        }
+    }
+
+    private static func formatNumber(_ value: CGFloat) -> String {
+        guard value.isFinite else { return "" }
+        let rounded = (value * 100).rounded() / 100
+        if rounded == rounded.rounded(), abs(rounded) < 1e12 {
+            return String(Int(rounded))
+        }
+        var text = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Double(rounded))
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
 }
 
 extension Array: @retroactive Error where Element == ConfigWarning {}
@@ -681,6 +722,8 @@ public enum ConfigCodec {
 public enum ConfigEdit: Equatable, Sendable {
     case setHotkey(HotkeyPreset)
     case setHalfRepeat(HalfRepeatMode)
+    case setCommandDisabled(CommandID, Bool)
+    case setDesign(LauncherDesign)
     case upsertCustomCommand(CustomCommand, replacing: CommandID?)
     case deleteCustomCommand(CommandID)
 }
@@ -695,6 +738,18 @@ public enum ConfigEditing {
         case .setHalfRepeat(let mode):
             var updated = config
             updated.halfRepeat = mode
+            return .success(updated)
+        case .setCommandDisabled(let id, let disabled):
+            var updated = config
+            if disabled {
+                updated.disabledCommands.insert(id)
+            } else {
+                updated.disabledCommands.remove(id)
+            }
+            return .success(updated)
+        case .setDesign(let design):
+            var updated = config
+            updated.design = design
             return .success(updated)
         case .upsertCustomCommand(let command, let replacing):
             let draft = CustomCommandDraft(
