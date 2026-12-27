@@ -50,6 +50,17 @@ public struct VisualEffectView: NSViewRepresentable {
 
 // MARK: - Launcher root
 
+private struct LauncherAutoFocusInputKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+public extension EnvironmentValues {
+    var launcherAutoFocusInput: Bool {
+        get { self[LauncherAutoFocusInputKey.self] }
+        set { self[LauncherAutoFocusInputKey.self] = newValue }
+    }
+}
+
 public struct LauncherPanelView: View {
     let view: LauncherView
     let warningCount: Int
@@ -412,7 +423,10 @@ private struct SearchRowView: View {
             CommandIcon(
                 accent: design.commands.accent(for: commandID, category: category),
                 fallback: LauncherDesign.default.commands.accent(for: commandID, category: category),
-                size: design.icons.size
+                size: design.icons.size,
+                inspectionID: "\(inspectionID)-icon",
+                inspectionTitle: "Command Icon: \(row.title)",
+                accentPaths: ["design.commands.categories.\(category.rawValue)"]
             )
         case .application(let item):
             FileIcon(path: item.path, size: design.icons.size)
@@ -420,13 +434,19 @@ private struct SearchRowView: View {
             CommandIcon(
                 accent: design.commands.setting,
                 fallback: LauncherDesign.default.commands.setting,
-                size: design.icons.size
+                size: design.icons.size,
+                inspectionID: "\(inspectionID)-icon",
+                inspectionTitle: "Command Icon: \(row.title)",
+                accentPaths: ["design.commands.setting"]
             )
         case .systemAction(let action):
             CommandIcon(
                 accent: design.commands.accent(for: action),
                 fallback: LauncherDesign.default.commands.accent(for: action),
-                size: design.icons.size
+                size: design.icons.size,
+                inspectionID: "\(inspectionID)-icon",
+                inspectionTitle: "Command Icon: \(row.title)",
+                accentPaths: ["design.commands.system"]
             )
         case .file(let item):
             FileIcon(path: item.path, size: design.icons.size)
@@ -436,13 +456,19 @@ private struct SearchRowView: View {
             CommandIcon(
                 accent: design.commands.calculator,
                 fallback: LauncherDesign.default.commands.calculator,
-                size: design.icons.size
+                size: design.icons.size,
+                inspectionID: "\(inspectionID)-icon",
+                inspectionTitle: "Command Icon: \(row.title)",
+                accentPaths: ["design.commands.calculator"]
             )
         case .webSearch:
             CommandIcon(
                 accent: design.commands.web,
                 fallback: LauncherDesign.default.commands.web,
-                size: design.icons.size
+                size: design.icons.size,
+                inspectionID: "\(inspectionID)-icon",
+                inspectionTitle: "Command Icon: \(row.title)",
+                accentPaths: ["design.commands.web"]
             )
         }
     }
@@ -483,12 +509,44 @@ struct CommandIcon: View {
     let accent: CommandAccentDesign
     let fallback: CommandAccentDesign
     let size: CGFloat
+    var inspectionID: String?
+    var inspectionTitle: String
+    var accentPaths: [String]
     @Environment(\.launcherDesign) private var design
 
+    init(
+        accent: CommandAccentDesign,
+        fallback: CommandAccentDesign,
+        size: CGFloat,
+        inspectionID: String? = nil,
+        inspectionTitle: String = "Command Icon",
+        accentPaths: [String] = []
+    ) {
+        self.accent = accent
+        self.fallback = fallback
+        self.size = size
+        self.inspectionID = inspectionID
+        self.inspectionTitle = inspectionTitle
+        self.accentPaths = accentPaths
+    }
+
+    @ViewBuilder
     var body: some View {
+        if let inspectionID {
+            icon.launcherDesignInspection(
+                id: inspectionID,
+                title: inspectionTitle,
+                paths: ["design.icons"] + accentPaths
+            )
+        } else {
+            icon
+        }
+    }
+
+    private var icon: some View {
         let radius = size * design.icons.cornerRadiusRatio
         let color = accent.color.swiftUIColor
-        ZStack {
+        return ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(
                     LinearGradient(
@@ -529,7 +587,14 @@ private struct ArgumentLayout: View {
         let fallback = LauncherDesign.default.commands.accent(for: argument.command, category: nil)
         VStack(spacing: 0) {
             HStack(spacing: design.argument.headerSpacing) {
-                CommandIcon(accent: accent, fallback: fallback, size: design.icons.size)
+                CommandIcon(
+                    accent: accent,
+                    fallback: fallback,
+                    size: design.icons.size,
+                    inspectionID: "argument-icon",
+                    inspectionTitle: "Command Icon: \(argument.title)",
+                    accentPaths: ["design.commands.categories.window"]
+                )
                 CommandTextField(
                     text: argument.text,
                     placeholder: argument.placeholder,
@@ -1022,6 +1087,15 @@ private struct HintFooter: View {
                     HStack(spacing: design.footer.warning.spacing) {
                         Image(systemName: Symbols.resolve(design.footer.warning.iconSymbol, fallback: LauncherDesign.default.footer.warning.iconSymbol))
                             .font(design.footer.warning.iconStyle.swiftUIFont)
+                            .launcherDesignInspection(
+                                id: "footer-warning-icon",
+                                title: "Configuration Warning Icon",
+                                paths: [
+                                    "design.footer.warning.iconSymbol",
+                                    "design.footer.warning.iconStyle",
+                                    "design.palette.warning"
+                                ]
+                            )
                         Text("\(warningCount) config warning\(warningCount == 1 ? "" : "s")")
                             .font(design.footer.warning.textStyle.swiftUIFont)
                             .launcherDesignInspection(
@@ -1110,6 +1184,7 @@ struct CommandTextField: NSViewRepresentable {
     let placeholder: String
     let onChange: (String) -> Void
     @Environment(\.launcherDesign) private var design
+    @Environment(\.launcherAutoFocusInput) private var autoFocusInput
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onChange: onChange)
@@ -1136,9 +1211,11 @@ struct CommandTextField: NSViewRepresentable {
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        DispatchQueue.main.async { [weak field] in
-            guard let field, let window = field.window else { return }
-            Self.focus(field, in: window)
+        if autoFocusInput {
+            DispatchQueue.main.async { [weak field] in
+                guard let field, let window = field.window else { return }
+                Self.focus(field, in: window)
+            }
         }
         return field
     }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import VelaLauncherUI
 
@@ -151,5 +152,11 @@ struct LauncherDesignInspectionTests {
         #expect(forward.id == "a-target")
         #expect(reversed.id == "a-target")
         #expect(forward == reversed)
+    }
+
+    @Test func environmentDefaultsKeepProductionBehavior() {
+        let environment = EnvironmentValues()
+        #expect(environment.launcherAutoFocusInput == true)
+        #expect(environment.launcherDesignInspectionEnabled == false)
     }
 }
