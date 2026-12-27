@@ -156,6 +156,41 @@ final class DesignerModel: ObservableObject {
         commitDesign(design)
     }
 
+    /// Design-only override JSON, suitable for sharing a theme without hotkeys or commands.
+    func exportDesignJSON() -> String {
+        String(decoding: LauncherDesignEditing.encodeOverridesJSON(config.design), as: UTF8.self)
+    }
+
+    /// Applies design-only JSON onto the current design as a single undoable edit. Malformed
+    /// input never mutates the config and reports the decode warning in `errorMessage`.
+    @discardableResult
+    func importDesignJSON(_ text: String) -> Bool {
+        let result = LauncherDesignEditing.decodeOverridesJSON(Data(text.utf8))
+        guard let design = result.design else {
+            errorMessage = result.warnings.formattedDetails.joined(separator: " ")
+            statusMessage = nil
+            return false
+        }
+        commitDesign(design)
+        errorMessage = nil
+        let warningCount = result.warnings.count
+        if warningCount == 0 {
+            statusMessage = "Imported design JSON."
+        } else {
+            statusMessage = "Imported design JSON with \(warningCount) warning\(warningCount == 1 ? "" : "s")."
+        }
+        return true
+    }
+
+    /// Returns the export payload while recording a concise status notice for a clipboard copy.
+    @discardableResult
+    func copyDesignJSON() -> String {
+        let json = exportDesignJSON()
+        errorMessage = nil
+        statusMessage = "Copied design JSON."
+        return json
+    }
+
     func beginCoalescingUndo(key: String) {
         activeCoalesceKey = key
         lastCoalesceKey = nil

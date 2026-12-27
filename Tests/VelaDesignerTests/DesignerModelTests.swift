@@ -535,6 +535,82 @@ struct DesignerModelTests {
         #expect(model.modifiedDesignFieldCount == 3)
     }
 
+    // MARK: - Design JSON export / import
+
+    @Test func exportDefaultDesignJSONIsEmptyObject() throws {
+        let model = makeModel(store: makeStore())
+        let json = model.exportDesignJSON()
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        #expect(object.isEmpty)
+        #expect(json.filter { !$0.isWhitespace } == "{}")
+        #expect(!model.isDirty)
+    }
+
+    @Test func exportThenImportAppliesDesignOnlyAndIsUndoable() throws {
+        let source = makeModel(store: makeStore())
+        let widthField = try field("design.panel.width", in: source)
+        let warningField = try field("design.palette.warning", in: source)
+        #expect(source.apply(.number(760), to: widthField))
+        let accent = DesignColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1)
+        #expect(source.apply(.color(accent), to: warningField))
+        let exported = source.exportDesignJSON()
+
+        let command = try #require(
+            try? CustomCommandRules.makeCommand(customDraft(), against: .default).get()
+        )
+        let baseConfig = Config(
+            hotkey: .controlSpace,
+            halfRepeat: .cycle,
+            customCommands: [command],
+            disabledCommands: [.leftHalf]
+        )
+        let target = makeModel(store: makeStore(config: baseConfig))
+        #expect(!target.isDirty)
+        #expect(!target.canUndo)
+
+        #expect(target.importDesignJSON(exported))
+        #expect(target.config.design == source.config.design)
+        #expect(target.config.hotkey == .controlSpace)
+        #expect(target.config.halfRepeat == .cycle)
+        #expect(target.config.customCommands == [command])
+        #expect(target.config.disabledCommands == [.leftHalf])
+        #expect(target.isDirty)
+        #expect(target.canUndo)
+        #expect(target.statusMessage == "Imported design JSON.")
+        #expect(target.errorMessage == nil)
+
+        target.undo()
+        #expect(target.config == baseConfig)
+        #expect(!target.isDirty)
+    }
+
+    @Test func importMalformedDesignJSONLeavesConfigUntouched() {
+        let model = makeModel(store: makeStore())
+        let before = model.config
+
+        #expect(!model.importDesignJSON("{not valid json"))
+        #expect(model.config == before)
+        #expect(!model.isDirty)
+        #expect(!model.canUndo)
+        #expect(model.statusMessage == nil)
+        let error = model.errorMessage ?? ""
+        #expect(error.contains("Design JSON isn't valid JSON."))
+    }
+
+    @Test func importDesignJSONWithPartialWarningsAppliesValidTokens() {
+        let model = makeModel(store: makeStore())
+        let json = #"{"panel":{"width":760,"height":999999}}"#
+
+        #expect(model.importDesignJSON(json))
+        #expect(model.config.design.panel.width == 760)
+        #expect(model.config.design.panel.height == LauncherDesign.default.panel.height)
+        #expect(model.isDirty)
+        #expect(model.canUndo)
+        #expect(model.errorMessage == nil)
+        let status = model.statusMessage ?? ""
+        #expect(status.contains("1 warning"))
+    }
+
     // MARK: - Revert
 
     @Test func revertRestoresLastSavedConfigAndIsUndoable() {
