@@ -482,6 +482,59 @@ struct DesignerModelTests {
         #expect(!model.canUndo)
     }
 
+    @Test func designerCategoriesCoverEverySchemaSectionDynamically() {
+        let model = makeModel(store: makeStore())
+
+        #expect(!model.designSections.isEmpty)
+        let designCategories = model.designSections.map(DesignerCategory.init(section:))
+        #expect(designCategories.count == model.designSections.count)
+        #expect(Set(designCategories).count == designCategories.count)
+        #expect(Set(designCategories.map(\.id)).count == designCategories.count)
+
+        for section in model.designSections {
+            let category = DesignerCategory(section: section)
+            #expect(category.id == "design.\(section.key)")
+            let resolved = category.section(in: model.designSections)
+            #expect(resolved == section)
+            #expect(resolved?.title == section.title)
+            #expect(resolved?.symbol == section.symbol)
+            #expect(!LauncherDesignEditing.fields(in: section).isEmpty)
+        }
+
+        for category in DesignerCategory.configurationCategories {
+            #expect(category.section(in: model.designSections) == nil)
+        }
+        let allCategories = DesignerCategory.configurationCategories + designCategories
+        let allIDs = allCategories.map(\.id)
+        #expect(Set(allIDs).count == allIDs.count)
+    }
+
+    @Test func fieldGroupResetPrefixResetsNestedResultsRowGroupAndIsUndoable() throws {
+        let model = makeModel(store: makeStore())
+        let rowHeight = try field("design.results.row.height", in: model)
+        let rowRadius = try field("design.results.row.cornerRadius", in: model)
+        let listPadding = try field("design.results.list.horizontalPadding", in: model)
+
+        let group = DesignerFieldGroup(path: "results.row", fields: [rowHeight, rowRadius])
+        #expect(group.resetPrefix == "design.results.row")
+        #expect(DesignerFieldGroup(path: "", fields: []).resetPrefix == "design")
+
+        #expect(model.apply(.number(72), to: rowHeight))
+        #expect(model.apply(.number(24), to: rowRadius))
+        #expect(model.apply(.number(20), to: listPadding))
+        let customized = model.config
+
+        model.resetPrefix(group.resetPrefix)
+        #expect(model.config.design.results.row.height == 50)
+        #expect(model.config.design.results.row.cornerRadius == 10)
+        #expect(model.config.design.results.list.horizontalPadding == 20)
+        #expect(model.modifiedDesignFieldCount == 1)
+
+        model.undo()
+        #expect(model.config == customized)
+        #expect(model.modifiedDesignFieldCount == 3)
+    }
+
     // MARK: - Revert
 
     @Test func revertRestoresLastSavedConfigAndIsUndoable() {
