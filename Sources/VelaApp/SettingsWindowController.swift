@@ -79,7 +79,7 @@ final class SettingsModel: ObservableObject {
             notice = SettingsNotice(
                 tone: .error,
                 text: "The custom command wasn't saved.",
-                details: Self.details(for: warnings)
+                details: warnings.formattedDetails
             )
             return .invalid(warnings)
         case .success(let command):
@@ -120,7 +120,7 @@ final class SettingsModel: ObservableObject {
         notice = SettingsNotice(
             tone: warnings.isEmpty ? .success : .warning,
             text: text,
-            details: Self.details(for: warnings)
+            details: warnings.formattedDetails
         )
     }
 
@@ -158,15 +158,9 @@ final class SettingsModel: ObservableObject {
     private func show(error: ConfigApplyError, failurePrefix: String) {
         switch error {
         case .validation(let warnings):
-            notice = SettingsNotice(tone: .error, text: failurePrefix, details: Self.details(for: warnings))
+            notice = SettingsNotice(tone: .error, text: failurePrefix, details: warnings.formattedDetails)
         case .hotkeyUnavailable, .writeFailed:
             notice = SettingsNotice(tone: .error, text: error.message, details: [])
-        }
-    }
-
-    static func details(for warnings: [ConfigWarning]) -> [String] {
-        warnings.map { warning in
-            warning.path.isEmpty ? warning.message : "\(warning.path): \(warning.message)"
         }
     }
 }

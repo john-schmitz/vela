@@ -85,7 +85,7 @@ private struct DesignerFieldGroup: Identifiable {
 struct DesignerView: View {
     @ObservedObject var model: DesignerModel
     @State private var category: DesignerCategory = .general
-    @State private var editorRequest: DesignerCustomCommandEditorRequest?
+    @State private var editorRequest: CustomCommandEditorRequest?
     @State private var confirmReload = false
     @State private var warningsExpanded = false
     @State private var arbitraryOverrideID = ""
@@ -120,7 +120,15 @@ struct DesignerView: View {
         .frame(minWidth: 1100, minHeight: 700)
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(item: $editorRequest) { request in
-            DesignerCustomCommandEditor(model: model, original: request.original)
+            CustomCommandEditorView(
+                config: model.config,
+                original: request.original,
+                subtitle: "Changes update the preview now and are written only when you save the config.",
+                createButtonTitle: "Add",
+                saveButtonTitle: "Apply"
+            ) { draft, replacing in
+                model.upsertCustomCommand(draft, replacing: replacing).formattedDetails
+            }
         }
         .confirmationDialog(
             "Discard unsaved changes and reload?",
@@ -487,7 +495,7 @@ struct DesignerView: View {
                 subtitle: "Reusable window frames appear in the real command catalog and preview."
             )
             Button {
-                editorRequest = DesignerCustomCommandEditorRequest(original: nil)
+                editorRequest = CustomCommandEditorRequest(original: nil)
             } label: {
                 Label("Add Custom Command", systemImage: "plus")
                     .frame(maxWidth: .infinity)
@@ -514,14 +522,14 @@ struct DesignerView: View {
                                 }
                                 Spacer()
                                 Button("Edit") {
-                                    editorRequest = DesignerCustomCommandEditorRequest(original: command)
+                                    editorRequest = CustomCommandEditorRequest(original: command)
                                 }
                                 .controlSize(.small)
                                 Button("Delete") { model.deleteCustomCommand(command.id) }
                                     .controlSize(.small)
                                     .tint(.red)
                             }
-                            Text(DesignerFrameSummary.describe(command.frame))
+                            Text(command.frame.formattedSummary)
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1366,20 +1374,3 @@ private enum DesignerText {
     }
 }
 
-private enum DesignerFrameSummary {
-    static func describe(_ frame: CustomFrame) -> String {
-        "x \(component(frame.x)) · y \(component(frame.y)) · \(component(frame.width)) × \(component(frame.height))"
-    }
-
-    private static func component(_ component: FrameComponent) -> String {
-        switch component {
-        case .pixels(let points):
-            return "\(DesignerText.number(Double(points))) pt"
-        case .fraction(let fraction, let offset):
-            let percent = DesignerText.number(Double(fraction * 100)) + "%"
-            guard offset != 0 else { return percent }
-            let sign = offset > 0 ? "+" : "−"
-            return "\(percent) \(sign) \(DesignerText.number(Double(abs(offset)))) pt"
-        }
-    }
-}
