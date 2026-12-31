@@ -437,10 +437,10 @@ enum SearchResults {
     }
 
     private enum CandidateKind: Int, Comparable {
+        case systemAction
         case command
         case application
         case setting
-        case systemAction
 
         static func < (lhs: CandidateKind, rhs: CandidateKind) -> Bool {
             lhs.rawValue < rhs.rawValue

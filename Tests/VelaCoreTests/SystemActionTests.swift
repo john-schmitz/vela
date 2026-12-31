@@ -138,6 +138,25 @@ struct SystemActionTests {
             settings: [setting]
         ) == .systemAction(.lock))
 
+        let locRows = SearchResults.sections(
+            catalog: catalog,
+            recents: [],
+            query: "loc",
+            settings: [setting]
+        ).flatMap(\.rows)
+        #expect(locRows.map(\.id) == [
+            .systemAction(.lock),
+            .setting(setting.id),
+            .command(.moveWindow),
+            .fileSearch
+        ])
+        #expect(SearchResults.firstRowID(
+            catalog: catalog,
+            recents: [],
+            query: "loc",
+            settings: [setting]
+        ) == .systemAction(.lock))
+
         let settingRows = SearchResults.sections(
             catalog: catalog,
             recents: [],
@@ -191,9 +210,9 @@ struct SystemActionTests {
             settings: [setting]
         ).flatMap(\.rows)
         #expect(rows.map(\.id) == [
+            .systemAction(.shutDown),
             .application(app.id),
             .setting(setting.id),
-            .systemAction(.shutDown),
             .fileSearch
         ])
     }
