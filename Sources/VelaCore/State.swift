@@ -35,6 +35,8 @@ public enum FrontmostFocus: Equatable, Sendable {
     case window(TargetSnapshot)
     case noWindow(pid: pid_t)
     case selfApp
+    /// Summon opened before the focused window was read. The shell fills this in after the panel is up.
+    case pending(pid: pid_t)
 }
 
 public struct FocusProbe: Equatable, Sendable {

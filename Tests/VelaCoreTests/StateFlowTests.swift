@@ -47,6 +47,53 @@ struct StateFlowTests {
         #expect(driver.state.launcher == nil)
     }
 
+    @Test func pendingCaptureOpensOnPointerDisplayThenFillsTargetWithoutResettingQuery() throws {
+        var driver = LauncherDriver(displays: Fixture.twoDisplayLayout, pointer: CGPoint(x: 2500, y: 500))
+        let pending = FocusProbe(
+            accessibility: .granted,
+            frontmost: .pending(pid: 777),
+            displays: Fixture.twoDisplayLayout,
+            pointer: CGPoint(x: 2500, y: 500),
+            previousApp: 777
+        )
+        let opened = driver.send(.hotkeyPressed(pending))
+        let view = try Fixture.firstPresentedView(opened)
+        #expect(view.display == DisplayID(3))
+        let session = try #require(driver.state.launcher)
+        #expect(session.target == nil)
+        #expect(session.targetAbsence == .pendingCapture)
+        #expect(session.previousApp == 777)
+
+        _ = driver.send(.queryChanged("left"))
+        let target = Fixture.target(frame: AXFrame(x: 10, y: 20, width: 400, height: 300))
+        let captured = FocusProbe(
+            accessibility: .granted,
+            frontmost: .window(target),
+            displays: Fixture.layout,
+            pointer: CGPoint(x: 700, y: 500),
+            previousApp: 501
+        )
+        let effects = driver.send(.targetCaptured(captured))
+        #expect(effects.count == 1)
+        let moved = try Fixture.firstPresentedView(effects)
+        #expect(moved.display == DisplayID(1))
+        let search = try #require(Fixture.searchView(moved))
+        #expect(search.query == "left")
+        let filled = try #require(driver.state.launcher)
+        #expect(filled.target == target)
+        #expect(filled.targetAbsence == nil)
+        #expect(filled.previousApp == 501)
+        if case .search(let state) = filled.mode {
+            #expect(state.query == "left")
+        } else {
+            Issue.record("capture replaced the search session")
+        }
+
+        _ = driver.send(.escape)
+        #expect(driver.send(.targetCaptured(captured)) == [])
+        #expect(driver.state.launcher == nil)
+    }
+
     @Test func hotkeyNoWindowSessionUsesPointerDisplayAndAbsenceMessage() throws {
         var driver = LauncherDriver(displays: Fixture.twoDisplayLayout, pointer: CGPoint(x: 2500, y: 500))
         let probe = FocusProbe(

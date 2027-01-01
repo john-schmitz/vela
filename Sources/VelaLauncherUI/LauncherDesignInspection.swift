@@ -50,22 +50,50 @@ public enum LauncherDesignInspection {
     }
 }
 
+private struct LauncherInspectionEnabledKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The designer turns this on. The shipping launcher leaves it off so result rows do not
+    /// carry a `GeometryReader` on every keystroke.
+    public var launcherInspectionEnabled: Bool {
+        get { self[LauncherInspectionEnabledKey.self] }
+        set { self[LauncherInspectionEnabledKey.self] = newValue }
+    }
+}
+
 extension View {
     func launcherDesignInspection(id: String, title: String, paths: [String]) -> some View {
-        background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: LauncherDesignInspectionPreferenceKey.self,
-                    value: [
-                        LauncherDesignInspectionTarget(
-                            id: id,
-                            title: title,
-                            paths: paths,
-                            frame: proxy.frame(in: .named(LauncherDesignInspectionCoordinateSpace.name))
-                        )
-                    ]
-                )
-            }
-        )
+        modifier(LauncherInspectionModifier(id: id, title: title, paths: paths))
+    }
+}
+
+private struct LauncherInspectionModifier: ViewModifier {
+    let id: String
+    let title: String
+    let paths: [String]
+    @Environment(\.launcherInspectionEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: LauncherDesignInspectionPreferenceKey.self,
+                        value: [
+                            LauncherDesignInspectionTarget(
+                                id: id,
+                                title: title,
+                                paths: paths,
+                                frame: proxy.frame(in: .named(LauncherDesignInspectionCoordinateSpace.name))
+                            )
+                        ]
+                    )
+                }
+            )
+        } else {
+            content
+        }
     }
 }

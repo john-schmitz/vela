@@ -9,6 +9,8 @@ public enum ConfigAnnouncement: Equatable, Sendable {
 
 public enum VelaEvent: Equatable, Sendable {
     case hotkeyPressed(FocusProbe)
+    /// Focused-window read that was deferred so the panel could paint first.
+    case targetCaptured(FocusProbe)
     case urlOpened(URL, probe: FocusProbe)
     case queryChanged(String)
     case argumentChanged(String)
@@ -85,6 +87,8 @@ public struct VelaState: Sendable {
         switch event {
         case .hotkeyPressed(let probe):
             return handleHotkey(probe)
+        case .targetCaptured(let probe):
+            return handleTargetCaptured(probe)
         case .urlOpened(let url, let probe):
             return handleURL(url, probe: probe, now: now)
         case .queryChanged(let query):
@@ -172,6 +176,73 @@ public struct VelaState: Sendable {
                 display: pointerDisplay,
                 mode: .search(SearchState(query: initialQuery, selected: initialSelection))
             )
+        case .pending(let pid):
+            return LauncherSession(
+                target: nil,
+                targetAbsence: .pendingCapture,
+                previousApp: pid,
+                display: pointerDisplay,
+                mode: .search(SearchState(query: initialQuery, selected: initialSelection))
+            )
+        }
+    }
+
+    /// Fills in the focused window after the panel is already up. Query, selection, and mode stay.
+    private mutating func handleTargetCaptured(_ probe: FocusProbe) -> [Effect] {
+        guard let session = launcher else { return [] }
+        if case .onboarding = session.mode { return [] }
+        let updated = sessionApplyingCapture(probe, keeping: session)
+        let displayChanged = updated.display != session.display
+        launcher = updated
+        sessionLayout = probe.displays
+        sessionPointer = probe.pointer
+        if displayChanged {
+            return [.presentLauncher(view(for: updated))]
+        }
+        return []
+    }
+
+    private func sessionApplyingCapture(_ probe: FocusProbe, keeping session: LauncherSession) -> LauncherSession {
+        let pointerDisplay = probe.displays.display(at: probe.pointer)?.id
+            ?? probe.displays.displays.first?.id
+            ?? session.display
+        if probe.accessibility == .denied {
+            return LauncherSession(
+                target: nil,
+                targetAbsence: .accessibilityDenied,
+                previousApp: probe.previousApp,
+                display: pointerDisplay,
+                mode: session.mode
+            )
+        }
+        switch probe.frontmost {
+        case .window(let target):
+            let display = probe.displays.preferred(forWindow: target.frame, pointer: probe.pointer)?.id ?? pointerDisplay
+            return LauncherSession(
+                target: target,
+                targetAbsence: nil,
+                previousApp: probe.previousApp ?? target.window.pid,
+                display: display,
+                mode: session.mode
+            )
+        case .noWindow(let pid):
+            return LauncherSession(
+                target: nil,
+                targetAbsence: .noWindow,
+                previousApp: pid,
+                display: pointerDisplay,
+                mode: session.mode
+            )
+        case .selfApp:
+            return LauncherSession(
+                target: nil,
+                targetAbsence: .selfApp,
+                previousApp: nil,
+                display: pointerDisplay,
+                mode: session.mode
+            )
+        case .pending:
+            return session
         }
     }
 
@@ -240,7 +311,7 @@ public struct VelaState: Sendable {
             rows = fileRows(for: state)
             emptyMessage = rows.isEmpty ? "No files for \"\(trimmed)\"." : nil
         }
-        let sections = rows.isEmpty ? [] : [ResultSection(title: nil, rows: rows)]
+        let sections = rows.isEmpty ? [] : [ResultSection(id: "files", title: nil, rows: rows)]
         let selected: ResultID?
         if let stored = state.selected, rows.contains(where: { $0.id == stored }) {
             selected = stored
@@ -373,15 +444,16 @@ public struct VelaState: Sendable {
         switch session.mode {
         case .search(var state):
             state.query = query
-            state.selected = SearchResults.firstRowID(
-                catalog: catalog,
-                recents: recents,
-                query: query,
-                applications: applications,
-                settings: settingsPanes,
-                disabledCommands: config.disabledCommands
-            )
+            state.selected = nil
             session.mode = .search(state)
+            launcher = session
+            let presented = view(for: session)
+            if case .search(let search) = presented.content, case .search(var stored) = session.mode {
+                stored.selected = search.selected
+                session.mode = .search(stored)
+                launcher = session
+            }
+            return [.presentLauncher(presented)]
         case .fileSearch(var state):
             guard query != state.query else { return [] }
             state.query = query
@@ -1238,6 +1310,8 @@ public struct VelaState: Sendable {
             return "No focused window."
         case .selfApp:
             return "Vela can't use its own window. Focus another app's window, then press the hotkey."
+        case .pendingCapture:
+            return "Still reading the focused window."
         }
     }
 }

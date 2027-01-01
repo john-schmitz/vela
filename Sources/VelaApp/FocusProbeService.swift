@@ -56,6 +56,67 @@ final class FocusProbeService {
         probe()
     }
 
+    /// Layout, trust, and the previous app, without reading the focused window.
+    /// The shell shows the panel from this and fills the window in on the next turn.
+    func probeForSummon() -> ProbeResult {
+        let layout = ScreenGeometry.displayLayout()
+        let pointer = ScreenGeometry.pointerAX()
+        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+
+        if previewMode && !isTrusted {
+            return previewProbe(layout: layout, pointer: pointer)
+        }
+
+        let fallbackPID = externalFallbackTarget(frontmost: frontmostPID, selfPID: selfPID)
+        let restoreAfterActivation = fallbackPID != nil
+
+        guard isTrusted else {
+            return untrustedProbe(
+                layout: layout,
+                pointer: pointer,
+                frontmostPID: frontmostPID,
+                selfPID: selfPID,
+                fallbackPID: fallbackPID,
+                restoreAfterActivation: restoreAfterActivation
+            )
+        }
+
+        let targetPID: pid_t?
+        if let fallbackPID {
+            targetPID = fallbackPID
+        } else if frontmostPID == selfPID || frontmostPID == nil {
+            targetPID = nil
+        } else {
+            targetPID = frontmostPID
+        }
+
+        guard let targetPID, targetPID != selfPID else {
+            return ProbeResult(
+                probe: FocusProbe(
+                    accessibility: .granted,
+                    frontmost: .selfApp,
+                    displays: layout,
+                    pointer: pointer,
+                    previousApp: nil
+                ),
+                captured: nil
+            )
+        }
+
+        return ProbeResult(
+            probe: FocusProbe(
+                accessibility: .granted,
+                frontmost: .pending(pid: targetPID),
+                displays: layout,
+                pointer: pointer,
+                previousApp: targetPID,
+                restoreFocusAfterURL: restoreAfterActivation
+            ),
+            captured: nil
+        )
+    }
+
     func probeForURL() -> ProbeResult {
         probe()
     }
@@ -90,25 +151,14 @@ final class FocusProbeService {
         let restoreAfterActivation = fallbackPID != nil
 
         guard isTrusted else {
-            if frontmostPID == selfPID {
-                let probe = FocusProbe(
-                    accessibility: .denied,
-                    frontmost: .selfApp,
-                    displays: layout,
-                    pointer: pointer,
-                    previousApp: fallbackPID,
-                    restoreFocusAfterURL: restoreAfterActivation
-                )
-                return ProbeResult(probe: probe, captured: nil)
-            }
-            let probe = FocusProbe(
-                accessibility: .denied,
-                frontmost: .noWindow(pid: frontmostPID ?? 0),
-                displays: layout,
+            return untrustedProbe(
+                layout: layout,
                 pointer: pointer,
-                previousApp: frontmostPID
+                frontmostPID: frontmostPID,
+                selfPID: selfPID,
+                fallbackPID: fallbackPID,
+                restoreAfterActivation: restoreAfterActivation
             )
-            return ProbeResult(probe: probe, captured: nil)
         }
 
         let targetPID: pid_t?
@@ -150,6 +200,35 @@ final class FocusProbeService {
             pointer: pointer,
             previousApp: targetPID,
             restoreFocusAfterURL: restoreAfterActivation
+        )
+        return ProbeResult(probe: probe, captured: nil)
+    }
+
+    private func untrustedProbe(
+        layout: DisplayLayout,
+        pointer: CGPoint,
+        frontmostPID: pid_t?,
+        selfPID: pid_t,
+        fallbackPID: pid_t?,
+        restoreAfterActivation: Bool
+    ) -> ProbeResult {
+        if frontmostPID == selfPID {
+            let probe = FocusProbe(
+                accessibility: .denied,
+                frontmost: .selfApp,
+                displays: layout,
+                pointer: pointer,
+                previousApp: fallbackPID,
+                restoreFocusAfterURL: restoreAfterActivation
+            )
+            return ProbeResult(probe: probe, captured: nil)
+        }
+        let probe = FocusProbe(
+            accessibility: .denied,
+            frontmost: .noWindow(pid: frontmostPID ?? 0),
+            displays: layout,
+            pointer: pointer,
+            previousApp: frontmostPID
         )
         return ProbeResult(probe: probe, captured: nil)
     }

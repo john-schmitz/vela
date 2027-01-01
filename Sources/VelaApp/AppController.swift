@@ -39,6 +39,9 @@ final class AppController: NSObject {
     private var lastAppCatalogLoad: ContinuousClock.Instant?
     private var pendingFileSearch: DispatchWorkItem?
     private var activeFileQuery: String?
+    private var captureTicket: UInt64 = 0
+    private var capturePending = false
+    private var catalogRefreshInFlight = false
 
     private lazy var panel: LauncherPanelController = LauncherPanelController(
         send: { [weak self] event in self?.send(event) },
@@ -72,6 +75,7 @@ final class AppController: NSObject {
         }
         _ = statusBar
         refreshSettings()
+        warmLauncherPanel(preview: options.uiTestPreview)
 
         if existing.created && !probes.isTrusted && !options.uiTestPreview {
             hotkeyPressed()
@@ -89,20 +93,25 @@ final class AppController: NSObject {
             panel.bringToFront()
             return
         }
-        if state.launcher == nil {
-            refreshApplicationsIfStale()
+        scheduleApplicationRefreshIfStale()
+        let opening = state.launcher == nil
+        send(.hotkeyPressed(probes.probeForSummon().probe))
+        if opening, state.launcher?.targetAbsence == .pendingCapture {
+            scheduleTargetCapture()
         }
-        send(.hotkeyPressed(capture(probes.probeForHotkey())))
     }
 
     func open(_ url: URL) {
         if case .success(.launcher(_)) = DeeplinkParser.parse(url) {
-            refreshApplicationsIfStale()
+            scheduleApplicationRefreshIfStale()
         }
         send(.urlOpened(url, probe: capture(probes.probeForURL())))
     }
 
     func send(_ event: VelaEvent) {
+        if case .submit = event {
+            flushTargetCapture()
+        }
         dispatch(event)
     }
 
@@ -148,16 +157,76 @@ final class AppController: NSObject {
     }
 
     private func reloadApplications() {
+        let apps = AppCatalog.load()
         lastAppCatalogLoad = clock.now
-        dispatch(.applicationsUpdated(AppCatalog.load()), refresh: false)
+        LauncherIconCache.prefetch(apps.map(\.path))
+        dispatch(.applicationsUpdated(apps), refresh: false)
         dispatch(.settingsPanesUpdated(SettingsCatalog.load()), refresh: false)
     }
 
-    private func refreshApplicationsIfStale() {
+    /// Starts a catalog reload if the in-memory one is stale. Never blocks the hotkey.
+    private func scheduleApplicationRefreshIfStale() {
         if let lastAppCatalogLoad, lastAppCatalogLoad.duration(to: clock.now) < Self.appCatalogMaxAge {
             return
         }
-        reloadApplications()
+        guard !catalogRefreshInFlight else { return }
+        catalogRefreshInFlight = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let apps = AppCatalog.load()
+            let settings = SettingsCatalog.load()
+            let paths = apps.map(\.path)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.catalogRefreshInFlight = false
+                    self.lastAppCatalogLoad = self.clock.now
+                    LauncherIconCache.prefetch(paths)
+                    self.dispatch(.applicationsUpdated(apps), refresh: false)
+                    self.dispatch(.settingsPanesUpdated(settings), refresh: false)
+                }
+            }
+        }
+    }
+
+    private func scheduleTargetCapture() {
+        captureTicket += 1
+        capturePending = true
+        let ticket = captureTicket
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.capturePending, self.captureTicket == ticket else { return }
+                self.flushTargetCapture()
+            }
+        }
+    }
+
+    private func flushTargetCapture() {
+        guard capturePending else { return }
+        capturePending = false
+        dispatch(.targetCaptured(capture(probes.probeForHotkey())))
+    }
+
+    private func warmLauncherPanel(preview: Bool) {
+        let display = DisplayID(CGMainDisplayID())
+        let view = LauncherView(
+            display: display,
+            content: .search(
+                SearchView(
+                    query: "",
+                    sections: [],
+                    selected: nil,
+                    emptyMessage: nil,
+                    emptyHint: nil,
+                    placeholder: "Search apps, files, and commands",
+                    hints: []
+                )
+            )
+        )
+        panel.prepare(view, warningCount: state.configWarnings.count, design: state.config.design)
+        let showingOnboarding = state.launcher != nil
+        if !preview && !showingOnboarding {
+            panel.warmBackdrop()
+        }
     }
 
     private func syncFileSearch() {
@@ -206,8 +275,10 @@ final class AppController: NSObject {
             )
 
         case .dismissLauncher(let refocus):
+            capturePending = false
             panel.dismiss()
-            if let refocus {
+            // A non-activating summon never took activation, so waking the previous app flashes.
+            if let refocus, NSApp.isActive {
                 activate(pid: refocus)
             } else {
                 pendingActivation = nil
@@ -236,7 +307,7 @@ final class AppController: NSObject {
             }
             pendingActivation = nil
             let outcome = performer.perform(operation, elements: elements)
-            if let refocus {
+            if let refocus, shouldActivate(refocus) {
                 activate(pid: refocus)
             }
             pendingActivation = nil
@@ -326,6 +397,11 @@ final class AppController: NSObject {
         if !probes.activateLastExternalApp() {
             NSApp.hide(nil)
         }
+    }
+
+    private func shouldActivate(_ pid: pid_t) -> Bool {
+        if NSApp.isActive { return true }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier != pid
     }
 
     private func activate(pid: pid_t) {

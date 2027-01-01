@@ -172,7 +172,6 @@ enum SettingsCatalog {
         ],
     ]
 
-    @MainActor
     static func load() -> [SystemSettingItem] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: extensionsPath))?
             .filter { $0.hasSuffix(".appex") }
