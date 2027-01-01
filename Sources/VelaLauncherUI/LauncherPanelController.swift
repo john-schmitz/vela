@@ -32,6 +32,8 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
     private let recheck: () -> Void
     private var keyMonitor: Any?
     private var isDismissingProgrammatically = false
+    private var warmGeneration = 0
+    private var ignoreResignUntil = Date.distantPast
 
     public init(send: @escaping (VelaEvent) -> Void, recheck: @escaping () -> Void) {
         self.send = send
@@ -43,7 +45,7 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
         )
         panel = LauncherPanel(
             contentRect: frame,
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
@@ -60,32 +62,32 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
     public func present(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
         let wasVisible = panel.isVisible
         applyPanelChrome(design.panel)
-        let root = LauncherPanelView(
-            view: view,
-            warningCount: warningCount,
-            design: design,
-            send: send,
-            recheck: recheck
-        )
-        if let hostingView {
-            hostingView.rootView = root
-        } else {
-            let host = ClearHostingView(rootView: root)
-            host.frame = container.bounds
-            host.autoresizingMask = [.width, .height]
-            host.wantsLayer = true
-            host.layer?.backgroundColor = NSColor.clear.cgColor
-            container.addSubview(host)
-            hostingView = host
-        }
-
+        installHostingView(view, warningCount: warningCount, design: design)
         positionPanel(for: view.display, panelDesign: design.panel)
 
         if !wasVisible || !panel.isKeyWindow {
-            installKeyMonitor()
-            NSApp.activate(ignoringOtherApps: true)
-            panel.makeKeyAndOrderFront(nil)
-            focusTextField()
+            showWithoutActivating()
+        }
+    }
+
+    /// Installs the hosting view without ordering the panel front, so the first real summon is a show.
+    public func prepare(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
+        applyPanelChrome(design.panel)
+        installHostingView(view, warningCount: warningCount, design: design)
+    }
+
+    /// Orders the panel on screen at alpha 0 so the vibrancy backdrop is warm, then hides it.
+    /// A later `present` cancels the hide.
+    public func warmBackdrop() {
+        let generation = warmGeneration
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.warmGeneration == generation else { return }
+                self.panel.orderOut(nil)
+                self.panel.alphaValue = 1
+            }
         }
     }
 
@@ -94,10 +96,7 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
     /// reach this state.
     public func bringToFront() {
         guard panel.isVisible else { return }
-        installKeyMonitor()
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
-        focusTextField()
+        showWithoutActivating()
     }
 
     public func dismiss() {
@@ -114,6 +113,8 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
         guard !isDismissingProgrammatically else { return }
         guard let window = notification.object as? NSWindow, window === panel else { return }
         guard panel.isVisible else { return }
+        // A non-activating panel can report resign while it is still becoming key.
+        guard Date() >= ignoreResignUntil else { return }
         send(.launcherLostFocus)
     }
 
@@ -224,14 +225,43 @@ public final class LauncherPanelController: NSObject, NSWindowDelegate {
         return nil
     }
 
-    private func focusTextField() {
-        Task { @MainActor [weak self] in
-            guard let self, self.panel.isVisible, self.panel.isKeyWindow else { return }
-            guard let field = Self.firstTextField(in: self.container) else { return }
-            if self.panel.firstResponder !== field && self.panel.firstResponder !== field.currentEditor() {
-                self.panel.makeFirstResponder(field)
-            }
+    private func showWithoutActivating() {
+        warmGeneration += 1
+        panel.alphaValue = 1
+        installKeyMonitor()
+        ignoreResignUntil = Date().addingTimeInterval(0.2)
+        panel.orderFrontRegardless()
+        panel.makeKeyAndOrderFront(nil)
+        focusTextField()
+    }
+
+    private func installHostingView(_ view: LauncherView, warningCount: Int, design: LauncherDesign) {
+        let root = LauncherPanelView(
+            view: view,
+            warningCount: warningCount,
+            design: design,
+            send: send,
+            recheck: recheck
+        )
+        if let hostingView {
+            hostingView.rootView = root
+        } else {
+            let host = ClearHostingView(rootView: root)
+            host.frame = container.bounds
+            host.autoresizingMask = [.width, .height]
+            host.wantsLayer = true
+            host.layer?.backgroundColor = NSColor.clear.cgColor
+            container.addSubview(host)
+            hostingView = host
         }
+    }
+
+    private func focusTextField() {
+        guard let field = Self.firstTextField(in: container) else { return }
+        if panel.firstResponder !== field && panel.firstResponder !== field.currentEditor() {
+            panel.makeFirstResponder(field)
+        }
+        field.currentEditor()?.inputContext?.activate()
     }
 
     private static func firstTextField(in view: NSView) -> NSTextField? {

@@ -6,7 +6,6 @@ enum AppCatalog {
     private static let excludedBundleIDs: Set<String> = ["dev.john.vela", "dev.john.vela.preview"]
     private static let locale = Locale(identifier: "en_US_POSIX")
 
-    @MainActor
     static func load() -> [ApplicationItem] {
         let fileManager = FileManager.default
         let roots = [

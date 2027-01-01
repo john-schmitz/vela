@@ -153,10 +153,12 @@ public struct SearchRow: Equatable, Sendable {
 }
 
 public struct ResultSection: Equatable, Sendable {
+    public let id: String
     public let title: String?
     public let rows: [SearchRow]
 
-    public init(title: String?, rows: [SearchRow]) {
+    public init(id: String, title: String?, rows: [SearchRow]) {
+        self.id = id
         self.title = title
         self.rows = rows
     }
@@ -244,6 +246,8 @@ public enum TargetAbsence: Equatable, Sendable {
     case noWindow
     case selfApp
     case accessibilityDenied
+    /// The panel is up, and the focused-window read has not landed yet.
+    case pendingCapture
 }
 
 public struct OnboardingState: Equatable, Sendable {

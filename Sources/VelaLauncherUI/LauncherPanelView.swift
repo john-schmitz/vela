@@ -175,9 +175,9 @@ private struct SearchResultsList: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(search.sections.enumerated()), id: \.offset) { index, section in
+                        ForEach(Array(search.sections.enumerated()), id: \.element.id) { index, section in
                             if let title = section.title {
-                                sectionHeader(title, index: index)
+                                sectionHeader(title, id: section.id, isFirst: index == 0)
                             }
                             ForEach(section.rows, id: \.id) { row in
                                 SearchRowView(
@@ -208,7 +208,7 @@ private struct SearchResultsList: View {
                         return
                     }
                     pendingHoverID = nil
-                    scroll(proxy, to: newValue.selected, animated: true)
+                    scroll(proxy, to: newValue.selected, animated: false)
                 }
             }
         }
@@ -227,17 +227,17 @@ private struct SearchResultsList: View {
         return ScrollKey(selected: search.selected, index: index)
     }
 
-    private func sectionHeader(_ title: String, index: Int) -> some View {
+    private func sectionHeader(_ title: String, id: String, isFirst: Bool) -> some View {
         let header = design.results.sectionHeader
         return Text(title.uppercased())
             .font(header.style.swiftUIFont)
             .kerning(header.tracking)
             .foregroundStyle(design.palette.tertiaryText.swiftUIColor)
             .padding(.leading, header.leadingPadding)
-            .padding(.top, index == 0 ? header.firstTopPadding : header.topPadding)
+            .padding(.top, isFirst ? header.firstTopPadding : header.topPadding)
             .padding(.bottom, header.bottomPadding)
             .launcherDesignInspection(
-                id: "search-section-\(index)",
+                id: "search-section-\(id)",
                 title: "Section Header: \(title)",
                 paths: ["design.results.sectionHeader", "design.palette.tertiaryText"]
             )
@@ -401,7 +401,11 @@ private struct SearchRowView: View {
             ]
         )
         .contentShape(RoundedRectangle(cornerRadius: rowDesign.cornerRadius, style: .continuous))
-        .background(PointerMotionObserver(onMove: onPointerMove))
+        .onContinuousHover { phase in
+            if case .active = phase {
+                onPointerMove()
+            }
+        }
         .onTapGesture(perform: onTap)
     }
 
@@ -444,6 +448,15 @@ private struct SearchRowView: View {
                 fallback: LauncherDesign.default.commands.web,
                 size: design.icons.size
             )
+        }
+    }
+}
+
+public enum LauncherIconCache {
+    /// Warms `NSWorkspace` icons before a keystroke asks a row body for them.
+    public static func prefetch(_ paths: [String]) {
+        for path in paths {
+            _ = FileIconCache.icon(for: path)
         }
     }
 }

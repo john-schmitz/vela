@@ -263,7 +263,7 @@ enum SearchResults {
             rows.append(webRow(query: trimmed))
         }
         guard !rows.isEmpty else { return [] }
-        return [ResultSection(title: nil, rows: rows)]
+        return [ResultSection(id: "matches", title: nil, rows: rows)]
     }
 
     static func defaultSections(
@@ -281,14 +281,14 @@ enum SearchResults {
         }
         var sections: [ResultSection] = []
         if !recentRows.isEmpty {
-            sections.append(ResultSection(title: "Recent", rows: recentRows))
+            sections.append(ResultSection(id: "recent", title: "Recent", rows: recentRows))
         }
         for category in CommandCategory.allCases {
             let rows = catalog.commands
                 .filter { $0.category == category && !used.contains($0.id) && !disabledCommands.contains($0.id) }
                 .map(commandRow(for:))
             if !rows.isEmpty {
-                sections.append(ResultSection(title: category.title, rows: rows))
+                sections.append(ResultSection(id: category.rawValue, title: category.title, rows: rows))
             }
         }
         return sections
