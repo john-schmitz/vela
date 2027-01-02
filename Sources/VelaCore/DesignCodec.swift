@@ -4,16 +4,16 @@ import Foundation
 enum LauncherDesignSchema {
     static let root = DesignSchema<LauncherDesign>(
         groups: [
-            .group("panel", \.panel, PanelDesign.schema, label: "Panel"),
-            .group("palette", \.palette, PaletteDesign.schema, label: "Palette"),
-            .group("input", \.input, InputDesign.schema, label: "Input"),
-            .group("search", \.search, SearchDesign.schema, label: "Search"),
-            .group("results", \.results, ResultsDesign.schema, label: "Results"),
-            .group("footer", \.footer, FooterDesign.schema, label: "Footer"),
-            .group("argument", \.argument, ArgumentDesign.schema, label: "Argument"),
-            .group("onboarding", \.onboarding, OnboardingDesign.schema, label: "Onboarding"),
-            .group("icons", \.icons, IconsDesign.schema, label: "Icons"),
-            .group("commands", \.commands, CommandStyleDesign.schema, label: "Commands"),
+            .group("panel", \.panel, PanelDesign.schema, label: "Panel", symbol: "macwindow"),
+            .group("palette", \.palette, PaletteDesign.schema, label: "Palette", symbol: "paintpalette"),
+            .group("input", \.input, InputDesign.schema, label: "Input", symbol: "text.cursor"),
+            .group("search", \.search, SearchDesign.schema, label: "Search", symbol: "magnifyingglass"),
+            .group("results", \.results, ResultsDesign.schema, label: "Results", symbol: "list.bullet.rectangle"),
+            .group("footer", \.footer, FooterDesign.schema, label: "Footer", symbol: "rectangle.bottomthird.inset.filled"),
+            .group("argument", \.argument, ArgumentDesign.schema, label: "Argument", symbol: "textformat.123"),
+            .group("onboarding", \.onboarding, OnboardingDesign.schema, label: "Onboarding", symbol: "hand.wave"),
+            .group("icons", \.icons, IconsDesign.schema, label: "Icons", symbol: "square.grid.2x2"),
+            .group("commands", \.commands, CommandStyleDesign.schema, label: "Commands", symbol: "command.square", sectionTitle: "Command Styles"),
         ]
     )
 
@@ -54,7 +54,7 @@ enum LauncherDesignSchema {
 extension DesignTextStyle {
     static let schema = DesignSchema<DesignTextStyle>(
         fields: [
-            .number("size", \.size, in: 6...96, label: "Font size"),
+            .number("size", \.size, in: 6...96, label: "Font size", unit: .points, step: 0.5, prefersSlider: true),
             .choice("weight", \.weight, label: "font weight"),
         ]
     )
@@ -63,8 +63,8 @@ extension DesignTextStyle {
 extension DesignPoint {
     static let schema = DesignSchema<DesignPoint>(
         fields: [
-            .number("x", \.x, in: -2...2, label: "Gradient X"),
-            .number("y", \.y, in: -2...2, label: "Gradient Y"),
+            .number("x", \.x, in: -2...2, label: "Gradient X", unit: .fraction, step: 0.05, prefersSlider: true),
+            .number("y", \.y, in: -2...2, label: "Gradient Y", unit: .fraction, step: 0.05, prefersSlider: true),
         ]
     )
 }
@@ -86,8 +86,8 @@ extension DesignShadow {
     static let schema = DesignSchema<DesignShadow>(
         fields: [
             .color("color", \.color),
-            .number("radius", \.radius, in: 0...64, label: "Shadow radius"),
-            .number("offsetY", \.offsetY, in: -64...64, label: "Shadow offset Y"),
+            .number("radius", \.radius, in: 0...64, label: "Shadow radius", unit: .points, step: 1, prefersSlider: true),
+            .number("offsetY", \.offsetY, in: -64...64, label: "Shadow offset Y", unit: .points, step: 1, prefersSlider: true),
         ]
     )
 }
@@ -96,7 +96,7 @@ extension DesignStroke {
     static let schema = DesignSchema<DesignStroke>(
         fields: [
             .color("color", \.color),
-            .number("width", \.width, in: 0...8, label: "Border width"),
+            .number("width", \.width, in: 0...8, label: "Border width", unit: .points, step: 0.5, prefersSlider: true),
         ]
     )
 }
@@ -105,8 +105,8 @@ extension PanelDesign.Placement {
     static let schema = DesignSchema<PanelDesign.Placement>(
         fields: [
             .choice("anchor", \.anchor, label: "anchor"),
-            .number("offsetX", \.offsetX, in: -10000...10000, label: "Horizontal offset"),
-            .number("topFraction", \.topFraction, in: 0...1, label: "Top fraction"),
+            .number("offsetX", \.offsetX, in: -10000...10000, label: "Horizontal offset", unit: .points, step: 1, prefersSlider: false),
+            .number("topFraction", \.topFraction, in: 0...1, label: "Top fraction", unit: .fraction, step: 0.01, prefersSlider: true),
         ]
     )
 }
@@ -114,9 +114,9 @@ extension PanelDesign.Placement {
 extension PanelDesign {
     static let schema = DesignSchema<PanelDesign>(
         fields: [
-            .number("width", \.width, in: 320...2400, label: "Width"),
-            .number("height", \.height, in: 200...1600, label: "Height"),
-            .number("cornerRadius", \.cornerRadius, in: 0...160, label: "Corner radius"),
+            .number("width", \.width, in: 320...2400, label: "Width", unit: .points, step: 1, prefersSlider: false),
+            .number("height", \.height, in: 200...1600, label: "Height", unit: .points, step: 1, prefersSlider: false),
+            .number("cornerRadius", \.cornerRadius, in: 0...160, label: "Corner radius", unit: .points, step: 1, prefersSlider: true),
             .choice("material", \.material, label: "material"),
             .color("fill", \.fill),
             .flag("shadow", \.shadow, label: "Shadow"),
@@ -143,7 +143,7 @@ extension PaletteDesign {
             .color("selectionFill", \.selectionFill),
             .color("selectionStroke", \.selectionStroke),
             .color("hairline", \.hairline),
-            .number("hairlineThickness", \.hairlineThickness, in: 0...8, label: "Hairline thickness"),
+            .number("hairlineThickness", \.hairlineThickness, in: 0...8, label: "Hairline thickness", unit: .points, step: 0.5, prefersSlider: true),
             .color("searchIcon", \.searchIcon),
             .color("emptyIcon", \.emptyIcon),
             .color("emptyTitle", \.emptyTitle),
@@ -163,7 +163,7 @@ extension PaletteDesign {
 extension InputDesign {
     static let schema = DesignSchema<InputDesign>(
         fields: [
-            .number("height", \.height, in: 16...120, label: "Input height"),
+            .number("height", \.height, in: 16...120, label: "Input height", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("style", \.style, DesignTextStyle.schema, label: "Input style"),
@@ -174,9 +174,9 @@ extension InputDesign {
 extension SearchDesign {
     static let schema = DesignSchema<SearchDesign>(
         fields: [
-            .number("headerHeight", \.headerHeight, in: 30...200, label: "Header height"),
-            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Horizontal padding"),
-            .number("spacing", \.spacing, in: 0...400, label: "Spacing"),
+            .number("headerHeight", \.headerHeight, in: 30...200, label: "Header height", unit: .points, step: 1, prefersSlider: true),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("spacing", \.spacing, in: 0...400, label: "Spacing", unit: .points, step: 1, prefersSlider: true),
             .symbol("iconSymbol", \.iconSymbol),
         ],
         groups: [
@@ -188,9 +188,9 @@ extension SearchDesign {
 extension ResultsDesign.List {
     static let schema = DesignSchema<ResultsDesign.List>(
         fields: [
-            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Horizontal padding"),
-            .number("topPadding", \.topPadding, in: 0...400, label: "Top padding"),
-            .number("bottomPadding", \.bottomPadding, in: 0...400, label: "Bottom padding"),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("topPadding", \.topPadding, in: 0...400, label: "Top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("bottomPadding", \.bottomPadding, in: 0...400, label: "Bottom padding", unit: .points, step: 1, prefersSlider: true),
         ]
     )
 }
@@ -198,11 +198,11 @@ extension ResultsDesign.List {
 extension ResultsDesign.SectionHeader {
     static let schema = DesignSchema<ResultsDesign.SectionHeader>(
         fields: [
-            .number("tracking", \.tracking, in: -5...20, label: "Tracking"),
-            .number("leadingPadding", \.leadingPadding, in: 0...400, label: "Leading padding"),
-            .number("firstTopPadding", \.firstTopPadding, in: 0...400, label: "First top padding"),
-            .number("topPadding", \.topPadding, in: 0...400, label: "Top padding"),
-            .number("bottomPadding", \.bottomPadding, in: 0...400, label: "Bottom padding"),
+            .number("tracking", \.tracking, in: -5...20, label: "Tracking", unit: .tracking, step: 0.1, prefersSlider: true),
+            .number("leadingPadding", \.leadingPadding, in: 0...400, label: "Leading padding", unit: .points, step: 1, prefersSlider: true),
+            .number("firstTopPadding", \.firstTopPadding, in: 0...400, label: "First top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("topPadding", \.topPadding, in: 0...400, label: "Top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("bottomPadding", \.bottomPadding, in: 0...400, label: "Bottom padding", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("style", \.style, DesignTextStyle.schema, label: "Section header style"),
@@ -213,12 +213,12 @@ extension ResultsDesign.SectionHeader {
 extension ResultsDesign.Row {
     static let schema = DesignSchema<ResultsDesign.Row>(
         fields: [
-            .number("height", \.height, in: 24...200, label: "Row height"),
-            .number("cornerRadius", \.cornerRadius, in: 0...80, label: "Row corner radius"),
-            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Row horizontal padding"),
-            .number("spacing", \.spacing, in: 0...400, label: "Row spacing"),
-            .number("textSpacing", \.textSpacing, in: 0...400, label: "Row text spacing"),
-            .number("selectionStrokeWidth", \.selectionStrokeWidth, in: 0...8, label: "Selection stroke width"),
+            .number("height", \.height, in: 24...200, label: "Row height", unit: .points, step: 1, prefersSlider: true),
+            .number("cornerRadius", \.cornerRadius, in: 0...80, label: "Row corner radius", unit: .points, step: 1, prefersSlider: true),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Row horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("spacing", \.spacing, in: 0...400, label: "Row spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("textSpacing", \.textSpacing, in: 0...400, label: "Row text spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("selectionStrokeWidth", \.selectionStrokeWidth, in: 0...8, label: "Selection stroke width", unit: .points, step: 0.5, prefersSlider: true),
         ],
         groups: [
             .group("titleStyle", \.titleStyle, DesignTextStyle.schema, label: "Row title style"),
@@ -231,8 +231,8 @@ extension ResultsDesign.Row {
 extension ResultsDesign.Empty {
     static let schema = DesignSchema<ResultsDesign.Empty>(
         fields: [
-            .number("spacing", \.spacing, in: 0...400, label: "Empty state spacing"),
-            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Empty state horizontal padding"),
+            .number("spacing", \.spacing, in: 0...400, label: "Empty state spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Empty state horizontal padding", unit: .points, step: 1, prefersSlider: true),
             .symbol("iconSymbol", \.iconSymbol),
         ],
         groups: [
@@ -257,10 +257,10 @@ extension ResultsDesign {
 extension FooterDesign.Badge {
     static let schema = DesignSchema<FooterDesign.Badge>(
         fields: [
-            .number("spacing", \.spacing, in: 0...400, label: "Badge spacing"),
-            .number("keyHorizontalPadding", \.keyHorizontalPadding, in: 0...40, label: "Key horizontal padding"),
-            .number("keyVerticalPadding", \.keyVerticalPadding, in: 0...20, label: "Key vertical padding"),
-            .number("keyCornerRadius", \.keyCornerRadius, in: 0...40, label: "Key corner radius"),
+            .number("spacing", \.spacing, in: 0...400, label: "Badge spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("keyHorizontalPadding", \.keyHorizontalPadding, in: 0...40, label: "Key horizontal padding", unit: .points, step: 0.5, prefersSlider: true),
+            .number("keyVerticalPadding", \.keyVerticalPadding, in: 0...20, label: "Key vertical padding", unit: .points, step: 0.5, prefersSlider: true),
+            .number("keyCornerRadius", \.keyCornerRadius, in: 0...40, label: "Key corner radius", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("keyStyle", \.keyStyle, DesignTextStyle.schema, label: "Key style"),
@@ -273,7 +273,7 @@ extension FooterDesign.Warning {
     static let schema = DesignSchema<FooterDesign.Warning>(
         fields: [
             .symbol("iconSymbol", \.iconSymbol),
-            .number("spacing", \.spacing, in: 0...400, label: "Warning spacing"),
+            .number("spacing", \.spacing, in: 0...400, label: "Warning spacing", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("iconStyle", \.iconStyle, DesignTextStyle.schema, label: "Warning icon style"),
@@ -285,10 +285,10 @@ extension FooterDesign.Warning {
 extension FooterDesign {
     static let schema = DesignSchema<FooterDesign>(
         fields: [
-            .number("height", \.height, in: 20...120, label: "Footer height"),
-            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Footer horizontal padding"),
-            .number("spacing", \.spacing, in: 0...400, label: "Footer spacing"),
-            .number("minimumSpacer", \.minimumSpacer, in: 0...400, label: "Minimum spacer"),
+            .number("height", \.height, in: 20...120, label: "Footer height", unit: .points, step: 1, prefersSlider: true),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...400, label: "Footer horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("spacing", \.spacing, in: 0...400, label: "Footer spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("minimumSpacer", \.minimumSpacer, in: 0...400, label: "Minimum spacer", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("badge", \.badge, FooterDesign.Badge.schema, label: "Badge"),
@@ -301,16 +301,16 @@ extension ArgumentDesign.Feedback {
     static let schema = DesignSchema<ArgumentDesign.Feedback>(
         fields: [
             .symbol("infoSymbol", \.infoSymbol),
-            .number("infoSpacing", \.infoSpacing, in: 0...400, label: "Info spacing"),
-            .number("infoVerticalPadding", \.infoVerticalPadding, in: 0...400, label: "Info vertical padding"),
-            .number("cardSpacing", \.cardSpacing, in: 0...400, label: "Card spacing"),
-            .number("cardTrailingSpacing", \.cardTrailingSpacing, in: 0...400, label: "Card trailing spacing"),
-            .number("cardHorizontalPadding", \.cardHorizontalPadding, in: 0...80, label: "Card horizontal padding"),
-            .number("cardVerticalPadding", \.cardVerticalPadding, in: 0...80, label: "Card vertical padding"),
-            .number("cardCornerRadius", \.cardCornerRadius, in: 0...80, label: "Card corner radius"),
-            .number("cardFillOpacity", \.cardFillOpacity, in: 0...1, label: "Card fill opacity"),
-            .number("cardStrokeOpacity", \.cardStrokeOpacity, in: 0...1, label: "Card stroke opacity"),
-            .number("cardStrokeWidth", \.cardStrokeWidth, in: 0...8, label: "Card stroke width"),
+            .number("infoSpacing", \.infoSpacing, in: 0...400, label: "Info spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("infoVerticalPadding", \.infoVerticalPadding, in: 0...400, label: "Info vertical padding", unit: .points, step: 1, prefersSlider: true),
+            .number("cardSpacing", \.cardSpacing, in: 0...400, label: "Card spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("cardTrailingSpacing", \.cardTrailingSpacing, in: 0...400, label: "Card trailing spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("cardHorizontalPadding", \.cardHorizontalPadding, in: 0...80, label: "Card horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("cardVerticalPadding", \.cardVerticalPadding, in: 0...80, label: "Card vertical padding", unit: .points, step: 1, prefersSlider: true),
+            .number("cardCornerRadius", \.cardCornerRadius, in: 0...80, label: "Card corner radius", unit: .points, step: 1, prefersSlider: true),
+            .number("cardFillOpacity", \.cardFillOpacity, in: 0...1, label: "Card fill opacity", unit: .opacity, step: 0.01, prefersSlider: true),
+            .number("cardStrokeOpacity", \.cardStrokeOpacity, in: 0...1, label: "Card stroke opacity", unit: .opacity, step: 0.01, prefersSlider: true),
+            .number("cardStrokeWidth", \.cardStrokeWidth, in: 0...8, label: "Card stroke width", unit: .points, step: 0.5, prefersSlider: true),
             .symbol("validSymbol", \.validSymbol),
             .symbol("invalidSymbol", \.invalidSymbol),
             .color("validColor", \.validColor),
@@ -331,14 +331,14 @@ extension ArgumentDesign.Feedback {
 extension ArgumentDesign {
     static let schema = DesignSchema<ArgumentDesign>(
         fields: [
-            .number("headerHeight", \.headerHeight, in: 30...200, label: "Header height"),
-            .number("headerHorizontalPadding", \.headerHorizontalPadding, in: 0...400, label: "Header horizontal padding"),
-            .number("headerSpacing", \.headerSpacing, in: 0...400, label: "Header spacing"),
-            .number("bodyHorizontalPadding", \.bodyHorizontalPadding, in: 0...400, label: "Body horizontal padding"),
-            .number("bodyTopPadding", \.bodyTopPadding, in: 0...400, label: "Body top padding"),
-            .number("bodyBottomPadding", \.bodyBottomPadding, in: 0...400, label: "Body bottom padding"),
-            .number("promptTopPadding", \.promptTopPadding, in: 0...400, label: "Prompt top padding"),
-            .number("spacerMinLength", \.spacerMinLength, in: 0...200, label: "Spacer minimum length"),
+            .number("headerHeight", \.headerHeight, in: 30...200, label: "Header height", unit: .points, step: 1, prefersSlider: true),
+            .number("headerHorizontalPadding", \.headerHorizontalPadding, in: 0...400, label: "Header horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("headerSpacing", \.headerSpacing, in: 0...400, label: "Header spacing", unit: .points, step: 1, prefersSlider: true),
+            .number("bodyHorizontalPadding", \.bodyHorizontalPadding, in: 0...400, label: "Body horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("bodyTopPadding", \.bodyTopPadding, in: 0...400, label: "Body top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("bodyBottomPadding", \.bodyBottomPadding, in: 0...400, label: "Body bottom padding", unit: .points, step: 1, prefersSlider: true),
+            .number("promptTopPadding", \.promptTopPadding, in: 0...400, label: "Prompt top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("spacerMinLength", \.spacerMinLength, in: 0...200, label: "Spacer minimum length", unit: .points, step: 1, prefersSlider: true),
         ],
         groups: [
             .group("titleStyle", \.titleStyle, DesignTextStyle.schema, label: "Argument title style"),
@@ -351,30 +351,30 @@ extension ArgumentDesign {
 extension OnboardingDesign {
     static let schema = DesignSchema<OnboardingDesign>(
         fields: [
-            .number("horizontalPadding", \.horizontalPadding, in: 0...200, label: "Horizontal padding"),
-            .number("iconSize", \.iconSize, in: 24...200, label: "Icon size"),
-            .number("iconCornerRadius", \.iconCornerRadius, in: 0...100, label: "Icon corner radius"),
+            .number("horizontalPadding", \.horizontalPadding, in: 0...200, label: "Horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("iconSize", \.iconSize, in: 24...200, label: "Icon size", unit: .points, step: 1, prefersSlider: true),
+            .number("iconCornerRadius", \.iconCornerRadius, in: 0...100, label: "Icon corner radius", unit: .points, step: 1, prefersSlider: true),
             .symbol("iconSymbol", \.iconSymbol),
-            .number("titleTopPadding", \.titleTopPadding, in: 0...200, label: "Title top padding"),
+            .number("titleTopPadding", \.titleTopPadding, in: 0...200, label: "Title top padding", unit: .points, step: 1, prefersSlider: true),
             .color("messageColor", \.messageColor),
-            .number("messageTopPadding", \.messageTopPadding, in: 0...200, label: "Message top padding"),
-            .number("messageLineSpacing", \.messageLineSpacing, in: 0...40, label: "Message line spacing"),
-            .number("messageMaxWidth", \.messageMaxWidth, in: 100...2000, label: "Message max width"),
-            .number("buttonsTopPadding", \.buttonsTopPadding, in: 0...200, label: "Buttons top padding"),
-            .number("buttonSpacing", \.buttonSpacing, in: 0...400, label: "Button spacing"),
+            .number("messageTopPadding", \.messageTopPadding, in: 0...200, label: "Message top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("messageLineSpacing", \.messageLineSpacing, in: 0...40, label: "Message line spacing", unit: .points, step: 0.5, prefersSlider: true),
+            .number("messageMaxWidth", \.messageMaxWidth, in: 100...2000, label: "Message max width", unit: .points, step: 1, prefersSlider: false),
+            .number("buttonsTopPadding", \.buttonsTopPadding, in: 0...200, label: "Buttons top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("buttonSpacing", \.buttonSpacing, in: 0...400, label: "Button spacing", unit: .points, step: 1, prefersSlider: true),
             .choice("buttonShape", \.buttonShape, label: "button shape"),
-            .number("buttonCornerRadius", \.buttonCornerRadius, in: 0...80, label: "Button corner radius"),
-            .number("buttonHorizontalPadding", \.buttonHorizontalPadding, in: 0...80, label: "Button horizontal padding"),
-            .number("buttonVerticalPadding", \.buttonVerticalPadding, in: 0...80, label: "Button vertical padding"),
+            .number("buttonCornerRadius", \.buttonCornerRadius, in: 0...80, label: "Button corner radius", unit: .points, step: 1, prefersSlider: true),
+            .number("buttonHorizontalPadding", \.buttonHorizontalPadding, in: 0...80, label: "Button horizontal padding", unit: .points, step: 1, prefersSlider: true),
+            .number("buttonVerticalPadding", \.buttonVerticalPadding, in: 0...80, label: "Button vertical padding", unit: .points, step: 1, prefersSlider: true),
             .color("primaryButtonTextColor", \.primaryButtonTextColor),
             .color("secondaryButtonTextColor", \.secondaryButtonTextColor),
             .color("secondaryButtonFill", \.secondaryButtonFill),
-            .number("footnoteTopPadding", \.footnoteTopPadding, in: 0...200, label: "Footnote top padding"),
-            .number("footnoteSpacing", \.footnoteSpacing, in: 0...40, label: "Footnote spacing"),
+            .number("footnoteTopPadding", \.footnoteTopPadding, in: 0...200, label: "Footnote top padding", unit: .points, step: 1, prefersSlider: true),
+            .number("footnoteSpacing", \.footnoteSpacing, in: 0...40, label: "Footnote spacing", unit: .points, step: 0.5, prefersSlider: true),
             .symbol("footnoteSymbol", \.footnoteSymbol),
             .color("footnoteIconColor", \.footnoteIconColor),
             .color("footnoteTextColor", \.footnoteTextColor),
-            .number("footnoteMaxWidth", \.footnoteMaxWidth, in: 100...2000, label: "Footnote max width"),
+            .number("footnoteMaxWidth", \.footnoteMaxWidth, in: 100...2000, label: "Footnote max width", unit: .points, step: 1, prefersSlider: false),
         ],
         groups: [
             .group("iconSymbolStyle", \.iconSymbolStyle, DesignTextStyle.schema, label: "Icon symbol style"),
@@ -397,13 +397,13 @@ extension OnboardingDesign {
 extension IconsDesign {
     static let schema = DesignSchema<IconsDesign>(
         fields: [
-            .number("size", \.size, in: 12...120, label: "Icon size"),
-            .number("cornerRadiusRatio", \.cornerRadiusRatio, in: 0...1, label: "Corner radius ratio"),
-            .number("gradientStartOpacity", \.gradientStartOpacity, in: 0...1, label: "Gradient start opacity"),
-            .number("gradientEndOpacity", \.gradientEndOpacity, in: 0...1, label: "Gradient end opacity"),
+            .number("size", \.size, in: 12...120, label: "Icon size", unit: .points, step: 1, prefersSlider: true),
+            .number("cornerRadiusRatio", \.cornerRadiusRatio, in: 0...1, label: "Corner radius ratio", unit: .fraction, step: 0.01, prefersSlider: true),
+            .number("gradientStartOpacity", \.gradientStartOpacity, in: 0...1, label: "Gradient start opacity", unit: .opacity, step: 0.01, prefersSlider: true),
+            .number("gradientEndOpacity", \.gradientEndOpacity, in: 0...1, label: "Gradient end opacity", unit: .opacity, step: 0.01, prefersSlider: true),
             .color("borderColor", \.borderColor),
-            .number("borderWidth", \.borderWidth, in: 0...8, label: "Border width"),
-            .number("symbolScale", \.symbolScale, in: 0...1, label: "Symbol scale"),
+            .number("borderWidth", \.borderWidth, in: 0...8, label: "Border width", unit: .points, step: 0.5, prefersSlider: true),
+            .number("symbolScale", \.symbolScale, in: 0...1, label: "Symbol scale", unit: .fraction, step: 0.01, prefersSlider: true),
             .choice("symbolWeight", \.symbolWeight, label: "symbol weight"),
             .color("symbolColor", \.symbolColor),
         ],

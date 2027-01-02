@@ -16,9 +16,53 @@ public enum DesignEditKind: Equatable, Sendable {
     case symbol
 }
 
+public enum DesignNumberUnit: String, Equatable, Sendable {
+    case none
+    case points
+    case fraction
+    case opacity
+    case tracking
+}
+
+public struct DesignFieldPresentation: Equatable, Sendable {
+    public let label: String
+    public let unit: DesignNumberUnit
+    public let step: Double?
+    public let prefersSlider: Bool
+
+    public init(
+        label: String,
+        unit: DesignNumberUnit = .none,
+        step: Double? = nil,
+        prefersSlider: Bool = false
+    ) {
+        self.label = label
+        self.unit = unit
+        self.step = step
+        self.prefersSlider = prefersSlider
+    }
+}
+
+public struct DesignSection: Identifiable, Equatable, Sendable {
+    public let key: String
+    public let title: String
+    public let symbol: String
+    public let path: String
+
+    public var id: String { key }
+
+    public init(key: String, title: String, symbol: String, path: String) {
+        self.key = key
+        self.title = title
+        self.symbol = symbol
+        self.path = path
+    }
+}
+
 public struct DesignEditField: Identifiable {
     public let path: String
     public let kind: DesignEditKind
+    public let presentation: DesignFieldPresentation
 
     private let read: (LauncherDesign) -> DesignEditValue
     private let write: (inout LauncherDesign, DesignEditValue) -> Bool
@@ -28,6 +72,7 @@ public struct DesignEditField: Identifiable {
     init(_ descriptor: DesignEditDescriptor<LauncherDesign>) {
         path = descriptor.path
         kind = descriptor.kind
+        presentation = descriptor.presentation
         read = descriptor.value
         write = descriptor.apply
     }
@@ -45,6 +90,50 @@ public struct DesignEditField: Identifiable {
 public enum LauncherDesignEditing {
     public static var fields: [DesignEditField] {
         LauncherDesignSchema.root.editDescriptors(path: "design").map(DesignEditField.init)
+    }
+
+    public static var sections: [DesignSection] {
+        LauncherDesignSchema.root.sections(path: "design")
+    }
+
+    public static func fields(in section: DesignSection) -> [DesignEditField] {
+        fields.filter { matches($0.path, prefix: section.path) }
+    }
+
+    public static func isModified(_ field: DesignEditField, in design: LauncherDesign) -> Bool {
+        field.value(in: design) != field.value(in: .default)
+    }
+
+    public static func modifiedFields(in design: LauncherDesign) -> [DesignEditField] {
+        fields.filter { isModified($0, in: design) }
+    }
+
+    @discardableResult
+    public static func reset(prefix: String, in design: inout LauncherDesign) -> Bool {
+        let normalized = prefix.hasSuffix(".") ? String(prefix.dropLast()) : prefix
+        var changed = false
+        for field in fields where matches(field.path, prefix: normalized) {
+            let defaultValue = field.value(in: .default)
+            guard field.value(in: design) != defaultValue else { continue }
+            if field.apply(defaultValue, to: &design) {
+                changed = true
+            }
+        }
+        if matches("design.commands.overrides", prefix: normalized),
+           design.commands.overrides != LauncherDesign.default.commands.overrides {
+            design.commands.overrides = LauncherDesign.default.commands.overrides
+            changed = true
+        }
+        return changed
+    }
+
+    @discardableResult
+    public static func reset(section: DesignSection, in design: inout LauncherDesign) -> Bool {
+        reset(prefix: section.path, in: &design)
+    }
+
+    private static func matches(_ path: String, prefix: String) -> Bool {
+        path == prefix || path.hasPrefix(prefix + ".")
     }
 
     @discardableResult
