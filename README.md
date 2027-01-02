@@ -405,7 +405,7 @@ These Spotlight features are also out of scope:
 ## Development
 
 ```sh
-make test             # run the VelaCore and VelaLauncherUI Swift Testing suites
+make test             # run the VelaCore, VelaLauncherUI, VelaDesigner, and VelaProfiling tests
 make build            # debug build of the package
 make app              # release build, Vela.app assembly, ad-hoc codesign into dist/
 make designer-app     # release build, VelaDesigner.app assembly, ad-hoc codesign into dist/
@@ -414,8 +414,17 @@ make install          # build Vela.app, copy it to /Applications, and add it as 
 make install-designer # build VelaDesigner.app and copy it to /Applications
 make run              # build and open dist/Vela.app
 make smoke            # launch a preview instance, check panel and HUD windows, save screenshots to dist/verify/
+make profile          # measure release workloads without a baseline
+make profile-check    # gate release workloads against Perf/baselines/macos-arm64-swift6.1.json
+make profile-baseline # record a new baseline for this machine and toolchain
+make profile-list     # list profiler workloads and thresholds
+make profile-compare  # compare two baselines (ARGS="--baseline old.json --current new.json")
 make clean            # remove build products and dist/
 ```
+
+`make profile-check` runs deterministic, in-memory release workloads for command search, unified launcher search, file-result ranking, calculator, argument parsing, deeplinks, command catalog construction, geometry, config codecs/editing, design fields/editing, window-command state flow, and design-inspection hit testing. Each workload runs in fresh isolated child processes and is measured in retired CPU instructions per operation (`proc_pid_rusage`), with current-thread CPU time as a fallback. Results are checked against a baseline keyed by architecture, Swift minor version, build configuration, platform, and metric. A gate fails only when a workload exceeds both its per-workload threshold and the absolute floor, the median shift is statistically significant, and a fresh confirmation rerun repeats the regression. Checksum mismatches mean a workload's outputs changed and require a deliberate baseline refresh.
+
+Baselines live in `Perf/baselines/`. Recording is explicit (`make profile-baseline`) and refuses to bless a checksum change or a workload more than 25% slower unless `--force` is passed. Use `ARGS` to filter or emit an artifact, for example `make profile-check ARGS="--filter search --format json --output dist/profile.json"`. Hosted or different machines report `NEW` rather than comparing incompatible numbers; use `--require-baseline` in CI on a pinned runner whose baseline is committed. Real Spotlight/mdfind I/O, Accessibility/Apple Events, AppKit window presentation, SwiftUI rendering, and filesystem catalog scans depend on the user's machine and are intentionally not gated. Keep profiling separate from `make test`; unit tests cover the harness and workload checksums, not timing assertions.
 
 `make smoke` builds a separate preview copy at `dist/VelaPreview.app` with bundle ID `dev.john.vela.preview`, so it can run while your installed `/Applications/Vela.app` stays open. It launches the preview copy with Accessibility checks bypassed and an isolated config file at `dist/verify/preview-config.json`, skips hotkey registration in that copy, addresses links to that copy only, captures screenshots for window-command, application, calculator, file-search option, file-search mode, web-search, setting, Finder, Shut Down, Lock, and HUD states in `dist/verify/`, quits only the preview process, and unregisters the preview bundle from LaunchServices so `vela://` links continue to open your installed app. It needs a graphical session and Screen Recording permission for `screencapture`. The preview copy skips the Files-and-Folders prompt, so its file screenshots show only unprotected home folders. Because smoke uses its own config file, the 680×420 assertion still checks the default design after you customize your own config.
 
@@ -423,15 +432,18 @@ This machine's system Command Line Tools have a broken SwiftPM manifest library 
 
 The local toolchain and the system linker make the release link step print `warning: input verification failed` notes for object files. The build still completes, `make smoke` launches the bundle and checks its windows, and debug builds have no warnings. Reinstalling the system Command Line Tools removes the notes.
 
-The package has four source targets and three test targets:
+The package has six source targets and four test targets:
 
 - `VelaCore` is a pure library that owns geometry, commands, search, arguments, config parsing and validation, config file persistence, design editing, deeplinks, history, repeat state, launcher state, and the `VelaState` reducer. It imports only Foundation and CoreGraphics.
 - `VelaLauncherUI` is the shared launcher presentation layer used by both executables. It owns the real `LauncherPanelView` renderer, SwiftUI design bindings, panel controller, screen geometry, and the design inspection metadata/hit testing used by the playground.
 - `VelaApp` is the actual Vela executable shell. It owns AppKit windows, the Carbon hotkey, Accessibility calls through `AXWindowSystem`, config actions, Settings, HUD, and the status bar. It has no designer code paths.
 - `VelaDesigner` is the design playground executable. It owns the live designer window and model, the custom-command editor, and the preview scenes. It does not register hotkeys, request Accessibility access, handle `vela://` links, or execute launcher results.
+- `VelaProfiling` owns the performance measurement clock, statistics, checksums, baseline schema, workload corpus, and process-isolated runner for the profiler.
+- `VelaProfiler` is the profiler executable (`list`, `run`, `check`, `record`, `compare`).
 - `VelaCoreTests` covers the pure core, including exhaustive design-schema editing and codec round-trips.
 - `VelaLauncherUITests` covers renderer-level playground behavior such as inspection target hit testing.
 - `VelaDesignerTests` covers the designer's preview scenes.
+- `VelaProfilingTests` covers profiler statistics, Mann-Whitney significance, baseline compatibility/comparison, workload checksums, and the measurement clock.
 
 `VelaState.handle(_:now:)` consumes events and returns effects. `AppController` is the only state owner and the only effect interpreter. Launcher input and `vela://` links both reach the same invocation path. History and recent commands are committed only after the window operation succeeds.
 
